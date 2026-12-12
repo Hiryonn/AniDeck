@@ -11,13 +11,16 @@ const rng = () => { seed = (seed + 0x6D2B79F5) | 0; let t = Math.imul(seed ^ (se
 const chars = Array.from({ length: 1000 }, (_, i) => ({ id: i + 1, tier: i < 60 ? 5 : i < 150 ? 4 : i < 350 ? 3 : i < 650 ? 2 : 1, name: 'P' + (i + 1) }));
 
 test("raretés : importance dans la série", () => {
-  const cast = [...Array(8).fill('MAIN'), ...Array(10).fill('SUPPORTING'), 'BACKGROUND'].map((role, i) => ({ id: i + 1, role, place: i }));
+  const cast = [...Array(8).fill('MAIN'), ...Array(10).fill('SUPPORTING'), 'BACKGROUND'].map((role, i) => ({ id: 1e7 + i, role, place: i }));
   assert.deepStrictEqual([...G.castTiers(cast).values()], [5, 4, 4, 4, 4, 4, 3, 3, 3, 3, 3, 2, 2, 2, 2, 2, 1, 1, 1]);
   // un principal passe devant un secondaire, même ajouté par une saison plus tardive
   const t = G.castTiers([{ id: 1, role: 'SUPPORTING', place: 0 }, { id: 2, role: 'MAIN', place: 4 }, { id: 3, role: 'MAIN', place: 0 }]);
   assert.deepStrictEqual([t.get(3), t.get(2), t.get(1)], [5, 4, 3]);
   const hero = [...G.HEROES][0];
   assert.strictEqual(G.castTiers([{ id: 1, role: 'MAIN', place: 0 }, { id: hero, role: 'MAIN', place: 3 }]).get(hero), 5);
+  // plusieurs héros dans un album, même classés secondaires par AniList
+  const to = G.castTiers([{ id: 13701, role: 'MAIN', place: 0 }, { id: 1e7, role: 'MAIN', place: 1 }, { id: 13700, role: 'SUPPORTING', place: 6 }, { id: 13917, role: 'SUPPORTING', place: 7 }, { id: 1e7 + 1, role: 'SUPPORTING', place: 8 }]);
+  assert.deepStrictEqual([13701, 13700, 13917, 1e7, 1e7 + 1].map(i => to.get(i)), [5, 5, 5, 4, 3]);
   assert.strictEqual(G.castTiers([]).size, 0);
 });
 test('tirage : 5 cartes différentes, dernière carte garantie', () => {

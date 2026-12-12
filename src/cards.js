@@ -1,7 +1,6 @@
 // Règles d'AniDeck : raretés, tirages, éclats. Logique pure, testée par test/run.js.
 'use strict';
 
-// Les raretés suivent les étapes de fabrication d'un dessin animé.
 // odds : chances en % pour chaque carte ; value : éclats gagnés en recyclant un doublon.
 const TIERS = [
   { id: 1, name: 'Commune', odds: 50, value: 2 },
@@ -31,35 +30,57 @@ const weekKey = (now = Date.now()) => { const d = new Date(now); d.setHours(12, 
 
 /* ----------------------------------- Raretés ----------------------------------- */
 const ROLE_ORDER = { MAIN: 0, SUPPORTING: 1, BACKGROUND: 2 };
-// AniList place parfois un autre personnage principal devant le vrai héros : corrigé à la main ici
-// (identifiants AniList des personnages). Ajoute une ligne pour corriger une autre série.
+// Héros choisis à la main (identifiants AniList) : tous « Mythique », même à plusieurs dans un album et
+// même si AniList les classe secondaires. Sans héros ici, le premier personnage principal l'est.
+// Si tu ajoutes une série, mets-y tous ses héros.
 const HEROES = new Set([
-  80, // Light Yagami
-  89028, // Izuku Midoriya
-  127212, // Yuuji Itadori
-  123285, // Asta
-  121725, // Emma
-  130102, // Denji
-  88573, // Subaru Natsuki
-  69407, // Kousei Arima
-  80491, // Shouya Ishida
-  64749, // Tatsumi
-  138101, // Loid Forger
+  13701, 13700, 13917, // Toaru : Mikoto Misaka, Touma Kamijou, Accelerator
+  17, 13, // NARUTO : Naruto Uzumaki, Sasuke Uchiha
+  5, 6, // BLEACH : Ichigo Kurosaki, Rukia Kuchiki
+  80, 71, // DEATH NOTE : Light Yagami, L Lawliet
+  417, 559, // Code Geass : Lelouch Lamperouge, Suzaku Kururugi
+  12064, 12295, // Toradora : Taiga Aisaka, Ryuuji Takasu
+  11, 12, // FULLMETAL ALCHEMIST : Edward Elric, Alphonse Elric
+  35252, 34470, // Steins;Gate : Rintarou Okabe, Kurisu Makise
+  30, 27, // HUNTER : Gon Freecss, Killua Zoldyck
+  36765, 36828, // Sword Art Online : Kazuto Kirigaya, Asuna Yuuki
+  40882, 40881, 46494, // Shingeki no Kyojin : Eren Yeager, Mikasa Ackerman, Armin Arlert
+  82523, 82525, // No Game No Life : Sora, Shiro
+  64769, 64771, // Haikyuu : Shouyou Hinata, Tobio Kageyama
+  64749, 63351, // Akame ga Kill : Tatsumi, Akame
+  69407, 69411, // Shigatsu : Kousei Arima, Kaori Miyazono
+  65643, 65645, // Ansatsu Kyoushitsu : Koro-sensei, Nagisa Shiota
+  80491, 80243, // Koe no Katachi : Shouya Ishida, Shouko Nishimiya
+  89364, 89362, 89361, 89363, // KonoSuba : Kazuma Satou, Aqua, Megumin, Darkness
+  88573, 88572, // Re:Zero : Subaru Natsuki, Emilia
+  89028, 88892, // Boku no Hero Academia : Izuku Midoriya, Katsuki Bakugou
+  89616, 89334, // Mob Psycho : Shigeo Kageyama, Arataka Reigen
+  121514, 121516, // Kimi no Na wa : Mitsuha Miyamizu, Taki Tachibana
+  123285, 123284, // Black Clover : Asta, Yuno
+  124380, 124381, // Darling in the Franxx : Hiro, Zero Two
+  127221, 127222, // Bunny Girl Senpai : Sakuta Azusagawa, Mai Sakurajima
+  121725, 121700, 121724, // Yakusoku no Neverland : Emma, Norman, Ray
+  120649, 121101, // Kaguya-sama : Kaguya Shinomiya, Miyuki Shirogane
+  126071, 127518, // Kimetsu no Yaiba : Tanjirou Kamado, Nezuko Kamado
+  127212, 127691, // Jujutsu Kaisen : Yuuji Itadori, Satoru Gojou
+  66171, 66173, // Horimiya : Kyouko Hori, Izumi Miyamura
+  130102, // Chainsaw Man : Denji
+  138101, 138102, 138100, // SPY×FAMILY : Loid Forger, Yor Forger, Anya Forger
 ]);
 const MAX_GOLD = 5, COLOR = 3, INK = 5;
 /**
- * Raretés d'un album, selon l'importance dans la série : le héros est « Mythique », les autres
+ * Raretés d'un album, selon l'importance dans la série : les héros sont « Mythique », les autres
  * personnages principaux « Légendaire » (5 au plus, puis « Épique »). Parmi les secondaires, les 3 premiers
  * sont « Épique », les 5 suivants « Rare », le reste « Commune ». Les figurants : « Commune ».
  * cast : [{ id, role, place }], place = rang dans la distribution d'AniList -> Map id -> 1…5
  */
 function castTiers(cast) {
-  const list = cast.map((c, i) => ({ ...c, i })).sort((a, b) => (ROLE_ORDER[a.role] ?? 2) - (ROLE_ORDER[b.role] ?? 2) || HEROES.has(b.id) - HEROES.has(a.id) || a.place - b.place || a.i - b.i);
+  const list = cast.map((c, i) => ({ ...c, i })).sort((a, b) => HEROES.has(b.id) - HEROES.has(a.id) || (ROLE_ORDER[a.role] ?? 2) - (ROLE_ORDER[b.role] ?? 2) || a.place - b.place || a.i - b.i);
   const out = new Map();
   let gold = 0, second = 0;
   list.forEach((c, i) => {
     let t = 1;
-    if (i === 0) t = 5;
+    if (i === 0 || HEROES.has(c.id)) t = 5;
     else if (c.role === 'MAIN') t = gold++ < MAX_GOLD ? 4 : 3;
     else if (c.role === 'SUPPORTING') { t = second < COLOR ? 3 : second < COLOR + INK ? 2 : 1; second++; }
     out.set(c.id, t);

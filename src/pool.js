@@ -8,7 +8,7 @@ const G = require('./cards');
 const anilist = require('./anilist');
 const cloud = require('./cloud');
 
-const VERSION = 2; // à augmenter quand le calcul change : la liste gardée sur le PC est refaite
+const VERSION = 3; // à augmenter quand le calcul change : la liste gardée sur le PC est refaite
 const MAX_ANIMES = 120;
 const MIN_ANIMES = 40; // en dessous, on complète avec des animés connus
 
