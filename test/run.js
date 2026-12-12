@@ -1,0 +1,111 @@
+// Tests sans Electron ni réseau : node test/run.js
+'use strict';
+const assert = require('assert');
+const G = require('../src/cards');
+const anilist = require('../src/anilist');
+const succes = require('../src/succes');
+let n = 0;
+const test = (name, fn) => { try { fn(); n++; } catch (e) { console.error('✗ ' + name); throw e; } };
+let seed = 7;
+const rng = () => { seed = (seed + 0x6D2B79F5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+const pool = Array.from({ length: 1000 }, (_, i) => ({ id: i + 1, rating: 1000 - i }));
+const tiers = G.assignTiers(pool);
+const chars = pool.map(c => ({ id: c.id, tier: tiers.get(c.id), name: 'P' + c.id }));
+
+test('raretés : parts respectées, les mieux cotés en haut', () => {
+  const count = [1, 2, 3, 4, 5].map(t => chars.filter(c => c.tier === t).length);
+  assert.deepStrictEqual(count, [400, 280, 190, 100, 30]);
+  assert.strictEqual(tiers.get(1), 5); assert.strictEqual(tiers.get(1000), 1);
+  assert.strictEqual(G.assignTiers(pool.slice(0, 3)).size, 3);
+});
+test('un seul 10/10 ne bat pas un perso très voté', () => {
+  const one = G.rating('SUPPORTING', 70, { scored: 1, mean: 100 });
+  const many = G.rating('SUPPORTING', 70, { scored: 20, mean: 90 });
+  assert.ok(one < many);
+  assert.ok(G.rating('MAIN', 80) > G.rating('SUPPORTING', 80));
+  assert.ok(G.rating('MAIN', 80, { favourites: 5 }) > G.rating('MAIN', 80));
+});
+test('tirage : 5 cartes différentes, dernière carte garantie', () => {
+  for (let i = 0; i < 2000; i++) {
+    const p = G.draw(chars, rng);
+    assert.strictEqual(new Set(p.map(c => c.id)).size, 5);
+    assert.ok(p[4].tier >= 2);
+    assert.ok(G.draw(chars, rng, { minLast: 3 })[4].tier >= 3);
+  }
+  assert.strictEqual(G.draw(chars, rng, { sure: true })[4].tier, 5);
+});
+test('chances annoncées = chances réelles', () => {
+  const seen = [0, 0, 0, 0, 0, 0];
+  for (let i = 0; i < 20000; i++) for (const c of G.draw(chars, rng).slice(0, 4)) seen[c.tier]++;
+  for (const t of G.TIERS) assert.ok(Math.abs((seen[t.id] / 80000) * 100 - t.odds) < 0.7, t.name + ' ' + seen[t.id] / 800);
+});
+test('éclats : aucun paquet payant ne rapporte plus que son prix en moyenne', () => {
+  assert.ok(G.expectedValue(chars) < G.RULES.mixPrice);
+  for (const set of [[5, 5, 5, 5, 5], [4, 4, 4, 5, 5], [1, 1, 1, 1, 5], [1, 1, 2, 4, 5, 5, 5], [1, 2, 3, 3, 4, 4, 4, 5]]) {
+    const album = set.map((tier, i) => ({ id: i + 1, tier }));
+    let sum = 0;
+    for (let i = 0; i < 4000; i++) sum += G.draw(album, rng).reduce((v, c) => v + G.value(c.tier), 0);
+    assert.ok(sum / 4000 <= G.albumPrice(album), `${set} : ${sum / 4000} > ${G.albumPrice(album)}`);
+  }
+});
+test('paquets gratuits : recharge, plafond, horloge reculée', () => {
+  const H = G.RULES.rechargeMs;
+  assert.strictEqual(G.charges(null, 0).n, 6);
+  assert.deepStrictEqual(G.charges({ n: 2, at: 0 }, 2.5 * H), { n: 4, at: 2 * H });
+  assert.strictEqual(G.charges({ n: 2, at: 0 }, 100 * H).n, 6);
+  assert.deepStrictEqual(G.charges({ n: 1, at: 500 }, 100), { n: 1, at: 100 });
+});
+test('dates : semaine du lundi, genre du jour stable et varié', () => {
+  assert.strictEqual(G.weekKey(new Date(2026, 11, 13, 23).getTime()), '2026-12-07');
+  assert.strictEqual(G.weekKey(new Date(2026, 11, 14, 1).getTime()), '2026-12-14');
+  const g = ['A', 'B', 'C', 'D', 'E', 'F'];
+  assert.strictEqual(G.dailyGenre('2026-12-12', g), G.dailyGenre('2026-12-12', g.slice().reverse()));
+  assert.ok(new Set(Array.from({ length: 28 }, (_, i) => G.dailyGenre('2026-12-' + String(i + 1).padStart(2, '0'), g))).size >= 4);
+});
+test('recyclage : un exemplaire reste', () => {
+  const s = G.emptySave();
+  for (let i = 0; i < 3; i++) G.addCard(s, { id: 1, name: 'A' });
+  G.addCard(s, { id: 2, name: 'B' });
+  assert.strictEqual(G.recycle(s, () => 3), 30);
+  assert.strictEqual(s.cards[1].n, 1); assert.strictEqual(s.shards, 30); assert.strictEqual(s.recycled, 2);
+  assert.strictEqual(G.recycle(s, () => 3), 0);
+});
+const A = { id: 1, name: 'A' }, B = { id: 2, name: 'B' };
+test('échange accepté : appliqué une seule fois de chaque côté', () => {
+  const a = G.emptySave(), b = G.emptySave();
+  a.escrow.t1 = { give: [A], at: 0 }; G.addCard(b, B);
+  const t = [{ id: 't1', from: 'a', to: 'b', give: [A], want: [B], status: 'accepted' }];
+  assert.ok(G.settle(a, t, 'a')); assert.ok(G.settle(b, t, 'b'));
+  assert.ok(!G.settle(a, t, 'a')); assert.ok(!G.settle(b, t, 'b'));
+  assert.deepStrictEqual(Object.keys(a.cards), ['2']); assert.deepStrictEqual(Object.keys(b.cards), ['1']);
+  assert.strictEqual(a.traded + b.traded, 2);
+});
+test('échange refusé ou annulé : les cartes reviennent ; en attente : rien ne bouge', () => {
+  const a = G.emptySave();
+  a.escrow.t1 = { give: [A], at: 0 };
+  const t = s => [{ id: 't1', from: 'a', to: 'b', give: [A], want: [], status: s }];
+  assert.ok(!G.settle(a, t('pending'), 'a'));
+  assert.ok(G.settle(a, t('declined'), 'a'));
+  assert.deepStrictEqual(Object.keys(a.cards), ['1']); assert.strictEqual(a.traded, 0);
+});
+test("cartes venues d'un ami : nettoyées", () => {
+  const [c] = G.cleanCards([{ id: '5"><b>', name: 'x' }, null, { id: '7', name: 'Z', image: 'javascript:1', n: '2', extra: 1 }]);
+  assert.deepStrictEqual(c, { id: 7, name: 'Z', image: '', album: null, albumTitle: '', role: '', n: 2 });
+});
+test('albums : saisons regroupées sous la première', () => {
+  const c = ids => ids.map(id => ({ id }));
+  const g = G.groupAlbums([{ id: 20, year: 2015, relations: [10], characters: c([1]) }, { id: 10, year: 2013, characters: c([1]) }, { id: 30, year: 2020, characters: c([7, 8, 9]) }, { id: 40, year: 2018, characters: c([7, 8, 9]) }, { id: 50, year: 2000, characters: c([1, 7]) }]);
+  assert.deepStrictEqual([...g.values()], [10, 10, 40, 40, 50]);
+});
+test('biographie : sans révélation ni mise en forme', () => {
+  assert.strictEqual(anilist.cleanDescription('__Âge:__ 10\n[Fern](https://x/y) est _là_. ~!Il meurt.!~'), 'Âge: 10\nFern est là.');
+});
+test('succès : déclarés et atteignables', () => {
+  const s = G.emptySave();
+  s.opened = 100; s.recycled = 100; s.traded = 1;
+  for (let i = 1; i <= 500; i++) G.addCard(s, { id: i, name: 'x' });
+  const full = Array.from({ length: 10 }, () => ({ owned: 5, total: 5 }));
+  assert.strictEqual(succes.update(s, () => 5, full).length, succes.DEFS.length);
+  assert.strictEqual(succes.update(s, () => 5, full).length, 0);
+});
+console.log(`${n} tests OK`);

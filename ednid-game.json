@@ -1,0 +1,19 @@
+{
+  "name": "AniDeck",
+  "author": "Ednid Factory",
+  "executable": "AniDeck.exe",
+  "achievements": [
+    { "id": "premier-paquet", "name": "Premier paquet", "description": "Ouvrir son premier paquet.", "tier": "bronze" },
+    { "id": "cent-paquets", "name": "Déballage en série", "description": "Ouvrir 100 paquets.", "tier": "argent" },
+    { "id": "cinquante-persos", "name": "Petit casting", "description": "Avoir 50 personnages différents.", "tier": "bronze" },
+    { "id": "deux-cents-persos", "name": "Grand casting", "description": "Avoir 200 personnages différents.", "tier": "argent" },
+    { "id": "cinq-cents-persos", "name": "Superproduction", "description": "Avoir 500 personnages différents.", "tier": "or" },
+    { "id": "carte-or", "name": "Feuille d'or", "description": "Obtenir une carte Or.", "tier": "bronze" },
+    { "id": "image-cle", "name": "L'image clé", "description": "Obtenir une carte Image clé.", "tier": "or" },
+    { "id": "premier-album", "name": "Générique de fin", "description": "Compléter un album d'au moins 5 personnages.", "tier": "argent" },
+    { "id": "dix-albums", "name": "Vidéothèque", "description": "Compléter 10 albums d'au moins 5 personnages.", "tier": "or" },
+    { "id": "recycleur", "name": "Table de montage", "description": "Recycler 100 doublons.", "tier": "argent" },
+    { "id": "premier-echange", "name": "Entre collectionneurs", "description": "Terminer un échange ou un cadeau avec un ami.", "tier": "bronze" },
+    { "id": "studio-complet", "name": "Studio complet", "description": "Obtenir tous les autres succès.", "tier": "platine" }
+  ]
+}

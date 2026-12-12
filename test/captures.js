@@ -1,0 +1,58 @@
+// Captures de chaque écran sans afficher de fenêtre, avec des données de test et sans compte :
+//   electron test/captures.js <dossier de sortie>
+'use strict';
+const Module = require('module');
+const electron = require('electron');
+const fs = require('fs');
+const path = require('path');
+const { app } = electron;
+class HiddenWindow extends electron.BrowserWindow {
+  constructor(o = {}) { super({ ...o, show: false, webPreferences: { ...(o.webPreferences || {}), offscreen: true, backgroundThrottling: false } }); }
+}
+const patched = new Proxy(electron, { get: (t, k) => (k === 'BrowserWindow' ? HiddenWindow : t[k]) });
+const load = Module._load;
+Module._load = function (req, ...rest) {
+  if (req === 'electron') return patched;
+  if (/ednid-crash$/.test(req)) return { install() {} };
+  const m = load.call(this, req, ...rest);
+  return /ednid-link$/.test(req) ? { ...m, getAccount: async () => null, addStat: async () => {} } : m;
+};
+const OUT = path.resolve(process.argv[process.argv.length - 1]);
+const DATA = path.join(OUT, 'userdata', 'data');
+fs.mkdirSync(DATA, { recursive: true });
+fs.rmSync(path.join(DATA, 'save-local.json'), { force: true });
+app.setPath('userData', path.join(OUT, 'userdata'));
+process.env.EDNID_GAME_ID = 'anideck';
+process.env.EDNID_DATA_DIR = path.join(OUT, 'launcher');
+let win = null;
+app.on('browser-window-created', (_e, w) => { win = w; w.webContents.on('console-message', (_ev, l, m) => { if (l >= 2) console.log('[page]', m); }); });
+require('../main.js');
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const js = c => win.webContents.executeJavaScript(c, true);
+async function until(c, s = 180) { for (let i = 0; i < s * 2; i++) { if (await js(c).catch(() => false)) return; await sleep(500); } throw new Error('délai dépassé : ' + c); }
+async function shot(n) { await sleep(2000); fs.writeFileSync(path.join(OUT, n + '.png'), (await win.webContents.capturePage()).toPNG()); console.log('capture', n); }
+app.whenReady().then(async () => {
+  try {
+    while (!win) await sleep(100);
+    win.setSize(1320, 860);
+    await until('!!S');
+    await until('S.ready || !!S.pool.error');
+    console.log(await js(`JSON.stringify({ erreur: S.pool.error, persos: S.chars.length, albums: S.albums.length, parRarete: S.tiers.map(t => S.chars.filter(c => c.tier === t.id).length), prix: [...new Set(S.albums.map(a => a.price))], haut: S.chars.filter(c => c.tier === 5).slice(0, 12).map(c => c.name) })`));
+    await shot('1-paquets');
+    await js(`document.querySelector('[data-open="daily"]').click()`);
+    await until(`document.querySelectorAll('.flip').length === 5`, 10);
+    await js(`document.querySelector('[data-flipall]').click()`);
+    await shot('2-ouverture');
+    for (let i = 0; i < 6; i++) await js(`api.open('free').then(r => { if (r.ok) setState(r.data.state); closeOverlay(); })`);
+    console.log('7e gratuit :', await js(`api.open('free').then(r => r.error)`), '| 2e du jour :', await js(`api.open('daily').then(r => r.error)`), '| sans éclats :', await js(`api.open('mix').then(r => r.error)`));
+    await js(`go('cards')`); await shot('3-collection');
+    await js(`document.querySelector('[data-card]').click()`);
+    await until(`!!document.querySelector('.bio')`, 60); await shot('4-fiche');
+    await js(`closeOverlay(); go('albums')`); await shot('5-albums');
+    await js(`document.querySelector('[data-album-open]').click()`); await shot('6-album');
+    await js(`go('trades')`); await shot('7-echanges');
+    await js(`go('rules')`); await shot('8-regles');
+    console.log('succès :', fs.readFileSync(path.join(OUT, 'launcher', 'succes.json'), 'utf8'));
+  } catch (e) { console.log('ERREUR', e.stack); }
+  app.exit(0);
+});

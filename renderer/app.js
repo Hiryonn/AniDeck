@@ -1,0 +1,279 @@
+'use strict';
+/* global EdnidUI */
+// window.api : exposé par preload.js
+const $ = (s, el = document) => el.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const bg = u => (u ? `background-image:url('${String(u).replace(/['"()\\\s]/g, encodeURIComponent)}')` : '');
+const num = n => Number(n || 0).toLocaleString('fr-FR');
+const plural = (n, w) => `${num(n)} ${w}${n > 1 ? 's' : ''}`;
+const GENRE = {
+  Adventure: 'Aventure', Comedy: 'Comédie', Drama: 'Drame', Horror: 'Horreur', 'Mahou Shoujo': 'Magical girl', Music: 'Musique', Mystery: 'Mystère',
+  Psychological: 'Psychologique', 'Sci-Fi': 'Science-fiction', 'Slice of Life': 'Tranche de vie', Sports: 'Sport', Supernatural: 'Surnaturel',
+};
+const genre = g => GENRE[g] || g;
+const ROLE = { MAIN: 'Principal', SUPPORTING: 'Secondaire', BACKGROUND: 'Figurant' };
+
+let S = null; // état envoyé par main.js
+let owned = new Map(); // id -> carte possédée
+const V = { view: 'packs', album: null, q: '', tier: 0, dup: false, aq: '', friend: null, give: [], want: [], friendCards: null };
+
+function setState(s) {
+  S = s;
+  owned = new Map(s.save.cards.map(c => [c.id, c]));
+  $('#shards').textContent = num(s.save.shards);
+}
+function toast(t) {
+  const el = $('#toast');
+  el.textContent = t;
+  el.classList.remove('hidden');
+  clearTimeout(toast.t);
+  toast.t = setTimeout(() => el.classList.add('hidden'), 3500);
+}
+async function run(p) { // réponse { ok, data } ; l'erreur s'affiche en bas
+  const r = await p;
+  if (!r.ok) { toast(r.error); return null; }
+  return r.data === undefined ? true : r.data;
+}
+const tierName = t => S.tiers[t - 1].name;
+
+/* ------------------------------------- Cartes ------------------------------------- */
+function cardHtml(c, { count = 0, locked = false, attr = '', badge = '' } = {}) {
+  return `<button class="card t${c.tier} ${locked ? 'locked' : ''}" ${attr} title="${esc(locked ? 'Pas encore obtenue' : `${c.name} · ${tierName(c.tier)}`)}">
+    <span class="art" style="${bg(c.image)}"></span><span class="shine"></span>
+    ${count > 1 ? `<span class="count">×${count}</span>` : ''}${badge}
+    <span class="plate"><b>${esc(c.name)}</b><small>${'★'.repeat(c.tier)} ${esc(tierName(c.tier))}</small></span></button>`;
+}
+
+/* ------------------------------------- Vues ------------------------------------- */
+function go(v, extra = {}) { Object.assign(V, { view: v, album: null }, extra); $('#view').scrollTop = 0; render(); }
+function render() {
+  document.querySelectorAll('nav [data-go]').forEach(b => b.classList.toggle('on', b.dataset.go === V.view));
+  if (!S.ready && V.view !== 'rules') {
+    $('#view').innerHTML = `<div class="empty"><h1>${S.pool.error ? 'Impossible de charger les personnages' : 'Le casting arrive…'}</h1><p>${S.pool.error ? esc(S.pool.error) : 'AniDeck prépare les personnages de vos animés AniRate. La première fois, compte une minute environ.'}</p>${S.pool.error ? '<button class="btn main" data-refresh>Réessayer</button>' : '<div class="loader"></div>'}</div>`;
+    return;
+  }
+  ({ packs: viewPacks, cards: viewCards, albums: V.album ? viewAlbum : viewAlbums, trades: viewTrades, rules: viewRules })[V.view]();
+}
+
+function packHtml(kind, title, sub, button, { disabled = false, cover = '', album = '' } = {}) {
+  return `<div class="pack k-${kind}"><div class="film" style="${bg(cover)}"><span>${esc(title)}</span></div>
+    <p>${sub}</p><button class="btn main" data-open="${kind}" data-album="${album}" ${disabled ? 'disabled' : ''}>${button}</button></div>`;
+}
+function viewPacks() {
+  const c = S.charges, R = S.rules;
+  const left = R.pity - S.save.pity;
+  $('#view').innerHTML = `<h1>Paquets</h1><p class="sub">${R.packSize} personnages par paquet. ${plural(S.save.cards.length, 'personnage')} sur ${num(S.chars.length)} dans ta collection.</p>
+    <div class="packs">
+      ${packHtml('free', 'Casting', `<b>${c.n} / ${R.maxCharges}</b> paquets gratuits<br><span id="next"></span>`, 'Ouvrir', { disabled: !c.n })}
+      ${packHtml('daily', S.daily.genre ? genre(S.daily.genre) : 'Surprise', `Paquet du jour, gratuit.<br>Une carte ${esc(tierName(R.dailyMinTier))} ou mieux est garantie.`, S.daily.done ? 'Déjà ouvert, reviens demain' : 'Ouvrir', { disabled: S.daily.done })}
+      ${packHtml('mix', 'Séance bonus', `Tous les personnages.<br>Pour jouer sans attendre.`, `Ouvrir pour ${R.mixPrice} éclats`, { disabled: S.save.shards < R.mixPrice })}
+    </div>
+    <p class="sub">Carte ${esc(tierName(5))} garantie dans ${left > 1 ? `${left} paquets au plus` : 'le prochain paquet'} (paquets d'album non compris). Pour viser une série précise, ouvre son <a data-go="albums">album</a>.</p>`;
+  tick();
+}
+function tick() {
+  const el = $('#next');
+  if (!el) return;
+  if (!S.charges.next) { el.textContent = 'Réserve pleine'; return; }
+  const s = Math.max(0, Math.round((S.charges.next - Date.now()) / 1000));
+  el.textContent = `Prochain dans ${Math.floor(s / 3600)} h ${String(Math.floor((s % 3600) / 60)).padStart(2, '0')} min`;
+  if (!s) api.state().then(r => { if (r.ok) { setState(r.data); if (V.view === 'packs') render(); } });
+}
+setInterval(tick, 15000);
+
+const tierBar = () => `<div class="seg">${[{ id: 0, name: 'Toutes' }, ...S.tiers].map(t => `<button class="${V.tier === t.id ? 'on' : ''}" data-tier="${t.id}">${esc(t.name)}</button>`).join('')}</div>`;
+function viewCards() {
+  const dups = S.save.cards.filter(c => c.n > 1);
+  const gain = dups.reduce((n, c) => n + (c.n - 1) * S.tiers[c.tier - 1].value, 0);
+  $('#view').innerHTML = `<h1>Collection</h1><p class="sub">${plural(S.save.cards.length, 'personnage')} sur ${num(S.chars.length)}.</p>
+    <div class="tools"><input id="q" placeholder="Chercher un personnage ou un animé…" value="${esc(V.q)}">${tierBar()}
+      <button class="btn ${V.dup ? 'on' : ''}" data-dup>Doublons</button>
+      <button class="btn main" data-recycle ${gain ? '' : 'disabled'}>Recycler les doublons${gain ? ` (+${num(gain)})` : ''}</button></div><div id="list"></div>`;
+  $('#q').oninput = e => { V.q = e.target.value; drawCards(); };
+  drawCards();
+}
+const matches = (c, q) => !q || `${c.name} ${c.albumTitle}`.toLowerCase().includes(q.trim().toLowerCase());
+const byRarity = (a, b) => b.tier - a.tier || a.name.localeCompare(b.name, 'fr');
+function drawCards() {
+  const rows = S.save.cards.filter(c => (!V.tier || c.tier === V.tier) && (!V.dup || c.n > 1) && matches(c, V.q)).sort(byRarity);
+  $('#list').innerHTML = rows.length ? `<div class="grid">${rows.map(c => cardHtml(c, { count: c.n, attr: `data-card="${c.id}"` })).join('')}</div>`
+    : `<div class="empty">${S.save.cards.length ? 'Aucune carte ne correspond.' : 'Ta collection est vide. <a data-go="packs">Ouvre ton premier paquet</a>.'}</div>`;
+}
+
+function viewAlbums() {
+  $('#view').innerHTML = `<h1>Albums</h1><p class="sub">Un album par série. Complète-les pour débloquer des succès.</p>
+    <div class="tools"><input id="aq" placeholder="Chercher un album…" value="${esc(V.aq)}"></div><div id="list"></div>`;
+  $('#aq').oninput = e => { V.aq = e.target.value; drawAlbums(); };
+  drawAlbums();
+}
+function drawAlbums() {
+  const have = {};
+  for (const c of S.chars) if (owned.has(c.id)) have[c.album] = (have[c.album] || 0) + 1;
+  const rows = S.albums.filter(a => a.size && a.title.toLowerCase().includes(V.aq.trim().toLowerCase()))
+    .sort((a, b) => (have[b.id] || 0) / b.size - (have[a.id] || 0) / a.size || a.title.localeCompare(b.title, 'fr'));
+  $('#list').innerHTML = rows.length ? `<div class="albums">${rows.map(a => { const n = have[a.id] || 0; return `<button class="album ${n === a.size ? 'full' : ''}" data-album-open="${a.id}"><span class="cover" style="${bg(a.cover)}"></span><span><b>${esc(a.title)}</b><small>${n} / ${a.size}</small><span class="bar"><i style="width:${(n / a.size) * 100}%"></i></span></span></button>`; }).join('')}</div>` : '<div class="empty">Aucun album ne correspond.</div>';
+}
+function viewAlbum() {
+  const a = S.albums.find(x => x.id === V.album);
+  if (!a) return go('albums');
+  const list = S.chars.filter(c => c.album === a.id).sort(byRarity);
+  const n = list.filter(c => owned.has(c.id)).length;
+  $('#view').innerHTML = `<button class="btn" data-go="albums">← Tous les albums</button><h1>${esc(a.title)}</h1><p class="sub">${n} / ${a.size} · ${a.genres.map(genre).map(esc).join(', ')}</p>
+    ${a.price ? `<div class="tools"><button class="btn main" data-open="album" data-album="${a.id}" ${S.save.shards < a.price ? 'disabled' : ''}>Ouvrir un paquet de cet album (${num(a.price)} éclats)</button></div>` : ''}
+    <div class="grid">${list.map(c => { const o = owned.get(c.id); return cardHtml(c, { count: o ? o.n : 0, locked: !o, attr: o ? `data-card="${c.id}"` : 'disabled' }); }).join('')}</div>`;
+}
+
+/* ------------------------------------ Échanges ------------------------------------ */
+let tradeToken = 0;
+async function viewTrades() {
+  const tok = ++tradeToken;
+  const v = $('#view');
+  if (V.friend) return viewOffer();
+  v.innerHTML = '<h1>Échanges</h1><p class="sub">Propose un échange à tes amis Midcord, ou offre-leur une carte.</p><div id="tr"><div class="loader"></div></div>';
+  const [t, f] = await Promise.all([api.trades(), api.friends()]);
+  if (tok !== tradeToken || V.view !== 'trades' || !$('#tr')) return;
+  if (!t.ok || !f.ok) { $('#tr').innerHTML = `<div class="empty"><h2>Échanges indisponibles</h2><p>${esc(t.error || f.error)}</p></div>`; return; }
+  const st = { accepted: 'Accepté', declined: 'Refusé', cancelled: 'Annulé' };
+  const cards = l => (l.length ? l.map(c => esc(c.name)).join(', ') : 'rien (cadeau)');
+  const row = x => `<div class="trade"><span class="av" style="${bg(x.other.avatar)}">${x.other.avatar ? '' : esc(x.other.name[0])}</span>
+    <div class="grow"><b>${esc(x.other.name)}</b><div>${x.mine ? 'Tu donnes' : 'Tu reçois'} : ${cards(x.give)}</div><div>${x.mine ? 'Tu reçois' : 'Tu donnes'} : ${cards(x.want)}</div></div>
+    ${x.status !== 'pending' ? `<span class="sub">${st[x.status]}</span>` : x.mine ? `<button class="btn" data-answer="cancelled" data-id="${x.id}">Annuler</button>` : `<button class="btn" data-answer="declined" data-id="${x.id}">Refuser</button><button class="btn main" data-answer="accepted" data-id="${x.id}">Accepter</button>`}</div>`;
+  const wait = t.data.filter(x => x.status === 'pending');
+  const past = t.data.filter(x => x.status !== 'pending').slice(0, 15);
+  $('#tr').innerHTML = `${wait.length ? `<h2>En attente</h2>${wait.map(row).join('')}` : ''}
+    <h2>Mes amis</h2>${f.data.length ? `<div class="friends">${f.data.map(p => `<button class="album" data-friend="${esc(p.id)}" data-name="${esc(p.name)}"><span class="av" style="${bg(p.avatar)}">${p.avatar ? '' : esc(p.name[0])}</span><span><b>${esc(p.name)}</b><small>Proposer un échange</small></span></button>`).join('')}</div>` : '<div class="empty">Ajoute des amis dans Midcord pour échanger avec eux.</div>'}
+    ${past.length ? `<h2>Terminés</h2>${past.map(row).join('')}` : ''}`;
+}
+async function viewOffer() {
+  const f = V.friend;
+  if (!V.friendCards) {
+    $('#view').innerHTML = '<div class="loader"></div>';
+    const r = await run(api.friendCards(f.id));
+    if (V.friend !== f || V.view !== 'trades') return;
+    if (!r) { V.friend = null; return render(); }
+    V.friendCards = r;
+  }
+  const side = (list, sel, key) => (list.length ? `<div class="grid small">${list.slice().sort(byRarity).map(c => cardHtml(c, { count: c.n, attr: `data-pick="${key}" data-id="${c.id}" aria-pressed="${sel.includes(c.id)}"`, badge: sel.includes(c.id) ? '<span class="picked">✓</span>' : '' })).join('')}</div>` : `<div class="empty">${key === 'want' && !V.friendCards.plays ? `${esc(f.name)} ne joue pas encore à AniDeck. Tu peux quand même lui offrir une carte.` : 'Aucune carte.'}</div>`);
+  const top = $('#view').scrollTop;
+  const inner = [...document.querySelectorAll('.side')].map(x => x.scrollTop);
+  $('#view').innerHTML = `<button class="btn" data-friend-back>← Retour</button><h1>Échange avec ${esc(f.name)}</h1>
+    <div class="tools"><span class="sub grow">Tu donnes ${plural(V.give.length, 'carte')} et tu demandes ${plural(V.want.length, 'carte')} (5 au plus de chaque côté).</span>
+      <button class="btn main" data-offer ${V.give.length ? '' : 'disabled'}>${V.want.length ? "Proposer l'échange" : 'Offrir en cadeau'}</button></div>
+    <div class="two"><section><h2>Mes cartes</h2><div class="side">${side(S.save.cards, V.give, 'give')}</div></section><section><h2>Ses cartes</h2><div class="side">${side(V.friendCards.cards, V.want, 'want')}</div></section></div>`;
+  $('#view').scrollTop = top;
+  document.querySelectorAll('.side').forEach((x, i) => { x.scrollTop = inner[i] || 0; });
+}
+
+function viewRules() {
+  const R = S.rules;
+  $('#view').innerHTML = `<div class="text"><h1>Règles</h1>
+    <h2>Les raretés</h2><p>La rareté d'un personnage dépend des notes et des favoris dans AniRate. Sans vote, elle part de la note de son animé et de son rôle. Elle est recalculée chaque lundi, et tes cartes suivent : un personnage peut monter ou descendre.</p>
+    <table><tr><th>Rareté</th><th>Chance par carte</th><th>Éclats par doublon</th></tr>${S.tiers.map(t => `<tr><td><b class="c${t.id}">${'★'.repeat(t.id)} ${esc(t.name)}</b></td><td>${t.odds} %</td><td>${t.value}</td></tr>`).join('')}</table>
+    <p>La dernière carte d'un paquet est toujours ${esc(tierName(R.lastMinTier))} ou mieux. Si un paquet ne contient pas une rareté, la plus proche la remplace.</p>
+    <h2>Les paquets</h2><p>Un paquet gratuit revient toutes les ${R.rechargeMs / 3600000} heures, jusqu'à ${R.maxCharges} en réserve. Le paquet du jour change de genre chaque jour.</p>
+    <h2>Les éclats</h2><p>Ils se gagnent seulement en jouant, en recyclant des doublons. Il n'y a rien à acheter avec de l'argent.</p>
+    <h2>Les personnages</h2><p>Ils viennent des animés que les joueurs ont dans AniRate. Ajoute et note des animés pour faire entrer de nouvelles séries.</p>
+    <p class="sub">${S.pool.busy ? 'Mise à jour des personnages en cours…' : '<button class="btn" data-refresh>Mettre à jour les personnages</button>'}</p>
+    <p class="sub">AniDeck ${esc(S.version)}. Images et fiches : AniList (API publique, usage non commercial). AniDeck n'est lié ni à AniList, ni aux auteurs des œuvres.</p></div>`;
+}
+
+/* ------------------------------------ Ouverture ------------------------------------ */
+let busy = false;
+async function openPack(kind, album) {
+  if (busy) return;
+  busy = true;
+  const r = await run(api.open(kind, album ? +album : null));
+  busy = false;
+  if (!r) return;
+  setState(r.state);
+  render();
+  const o = $('#overlay');
+  o.className = 'overlay opening';
+  o.innerHTML = `<div class="reveal">${r.cards.map((c, i) => `<div class="flip t${c.tier}" data-flip style="--i:${i}"><div class="back"></div><div class="front">${cardHtml(c, { badge: c.isNew ? '<span class="new">Nouveau</span>' : '' })}</div></div>`).join('')}</div>
+    <div class="tools"><button class="btn main" data-flipall>Tout retourner</button></div>`;
+}
+function checkFlipped() {
+  if (document.querySelector('.flip:not(.up)')) return;
+  $('#overlay .tools').innerHTML = `<button class="btn" data-close>Fermer</button>${S.charges.n ? '<button class="btn main" data-open="free">Ouvrir un autre paquet</button>' : ''}`;
+}
+async function openSheet(id) {
+  const c = owned.get(id);
+  if (!c) return;
+  const t = S.tiers[c.tier - 1];
+  const o = $('#overlay');
+  o.className = 'overlay';
+  o.innerHTML = `<div class="sheet" data-sheet="${id}"><div>${cardHtml(c, { count: c.n })}${c.n > 1 ? `<button class="btn" data-recycle="${id}">Recycler ${plural(c.n - 1, 'doublon')} (+${num((c.n - 1) * t.value)})</button>` : ''}</div>
+    <div class="info"><button class="close" data-close aria-label="Fermer">✕</button><h1>${esc(c.name)}</h1><p class="sub"><span id="native"></span>${esc([c.albumTitle, ROLE[c.role]].filter(Boolean).join(' · '))}</p><p class="c${c.tier}"><b>${'★'.repeat(c.tier)} ${esc(t.name)}</b></p><div id="sheetBody"><div class="loader"></div></div></div></div>`;
+  const r = await api.sheet(id);
+  if (!$(`[data-sheet="${id}"]`)) return;
+  if (!r.ok) { $('#sheetBody').innerHTML = `<p>${esc(r.error)}</p>`; return; }
+  const d = r.data;
+  $('#native').textContent = d.native ? d.native + ' · ' : '';
+  $('#sheetBody').innerHTML = `<dl>${d.facts.map(([k, x]) => `<dt>${esc(k)}</dt><dd>${esc(x)}</dd>`).join('')}</dl><p class="bio">${esc(d.text || 'Pas de biographie pour ce personnage.')}</p>${d.translated ? '<p class="sub">Traduit automatiquement.</p>' : ''}`;
+}
+const closeOverlay = () => { $('#overlay').className = 'overlay hidden'; $('#overlay').innerHTML = ''; };
+
+/* ----------------------------------- Événements ----------------------------------- */
+document.addEventListener('click', async ev => {
+  if (ev.target.id === 'overlay' && !$('.flip:not(.up)')) return closeOverlay();
+  const b = ev.target.closest('button, a, [data-flip]');
+  if (!b) return;
+  const flip = ev.target.closest('[data-flip]');
+  if (flip) { flip.classList.add('up'); return checkFlipped(); }
+  const d = b.dataset;
+  if (d.flipall !== undefined) { document.querySelectorAll('.flip').forEach(f => f.classList.add('up')); return checkFlipped(); }
+  if (d.close !== undefined) return closeOverlay();
+  if (d.open) return openPack(d.open, d.album);
+  if (d.go) return go(d.go, { friend: null });
+  if (d.tier !== undefined) { V.tier = +d.tier; return render(); }
+  if (d.dup !== undefined) { V.dup = !V.dup; return render(); }
+  if (d.card) return openSheet(+d.card);
+  if (d.albumOpen) return go('albums', { album: +d.albumOpen });
+  if (d.refresh !== undefined) { api.refreshPool(); return; }
+  if (d.recycle !== undefined) {
+    const r = await run(api.recycle(d.recycle ? [+d.recycle] : null));
+    if (!r) return;
+    setState(r.state); closeOverlay(); render();
+    return toast(`+${num(r.gain)} éclats`);
+  }
+  if (d.friend) return go('trades', { friend: { id: d.friend, name: d.name }, give: [], want: [], friendCards: null });
+  if (d.friendBack !== undefined) return go('trades', { friend: null });
+  if (d.pick) {
+    const l = V[d.pick], id = +d.id, i = l.indexOf(id);
+    if (i >= 0) l.splice(i, 1); else if (l.length < 5) l.push(id); else return toast('5 cartes au plus de chaque côté');
+    return viewOffer();
+  }
+  if (d.offer !== undefined) {
+    b.disabled = true;
+    const gift = !V.want.length;
+    const ok = await run(api.offer(V.friend.id, V.give, V.friendCards.cards.filter(c => V.want.includes(c.id))));
+    if (!ok) { b.disabled = false; return; }
+    toast(gift ? `Cadeau envoyé à ${V.friend.name}` : `Échange proposé à ${V.friend.name}`);
+    return go('trades', { friend: null });
+  }
+  if (d.answer) {
+    b.disabled = true;
+    if (await run(api.answer(d.id, d.answer))) toast({ accepted: 'Échange accepté', declined: 'Échange refusé', cancelled: 'Échange annulé' }[d.answer]);
+    return render();
+  }
+});
+document.addEventListener('keydown', ev => { if (ev.key === 'Escape' && !$('.flip:not(.up)')) closeOverlay(); });
+
+(async function init() {
+  const r = await api.state();
+  setState(r.data);
+  api.onState(s => {
+    setState(s);
+    // ne pas casser une recherche ou un échange en cours
+    if (document.activeElement && document.activeElement.tagName === 'INPUT') return V.view === 'cards' ? drawCards() : V.view === 'albums' && !V.album ? drawAlbums() : null;
+    if (V.view !== 'trades') render();
+    else if (V.friend) { V.give = V.give.filter(id => owned.has(id)); viewOffer(); }
+  });
+  api.onSucces(names => toast(`Succès débloqué : ${names.join(', ')}`));
+  render();
+  if (window.EdnidUI) {
+    let user = null;
+    EdnidUI.init({ accentVars: [], accountEl: $('#ednidAccount'), onAccount: acc => { const id = (acc && acc.user && acc.user.id) || null; if (id !== user) { user = id; api.accountChanged(); } } });
+  }
+  if (window.ednid) window.ednid.presence({ details: 'Collectionne des personnages' }).catch(() => {});
+})();

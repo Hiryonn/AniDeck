@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data: https:; style-src 'self' 'unsafe-inline'; script-src 'self'">
+  <title>AniDeck</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="topbar">
+    <button class="brand" data-go="packs">Ani<b>Deck</b></button>
+    <nav>
+      <button data-go="packs">Paquets</button>
+      <button data-go="cards">Collection</button>
+      <button data-go="albums">Albums</button>
+      <button data-go="trades">Échanges</button>
+      <button data-go="rules">Règles</button>
+    </nav>
+    <span class="grow"></span>
+    <span class="shards" title="Éclats : recycle tes doublons pour en gagner"><i></i><b id="shards">0</b> éclats</span>
+    <div id="ednidAccount" class="ednid-account hidden"></div>
+  </header>
+  <main id="view"></main>
+  <div id="overlay" class="overlay hidden"></div>
+  <div id="toast" class="toast hidden" role="status"></div>
+  <script src="ednid-ui.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
