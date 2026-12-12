@@ -1,5 +1,5 @@
-// En ligne, avec le compte Ednid du launcher : animés des joueurs AniRate, sauvegarde, échanges entre amis.
-// Tables : ednid-factory/supabase/anideck.sql (et aniquizz.sql).
+// En ligne, avec le compte Ednid du launcher : sauvegarde, échanges entre amis.
+// Tables : ednid-factory/supabase/anideck.sql.
 // Tant qu'un fichier SQL n'a pas été exécuté, la fonction concernée renvoie « missing-table » et le jeu continue.
 'use strict';
 const G = require('./cards');
@@ -28,11 +28,6 @@ async function call(acc, method, query, body, extra = {}) {
 }
 const rpc = (acc, name, args) => call(acc, 'POST', 'rpc/' + name, args);
 
-/* ------------------------- Animés des joueurs AniRate ------------------------- */
-async function popular(acc, n) {
-  const r = await rpc(acc, 'aniquizz_popular', { n });
-  return r.ok ? (r.data || []).map(x => x.media_id) : [];
-}
 /* ---------------------------------- Sauvegarde ---------------------------------- */
 async function pullSave(acc) {
   const r = await call(acc, 'GET', `anideck_saves?select=save&user_id=eq.${enc(acc && acc.user && acc.user.id)}`);
@@ -76,4 +71,4 @@ async function trades(acc, escrowIds = []) {
 const createTrade = (acc, t) => call(acc, 'POST', 'anideck_trades', [{ id: t.id, to_user: t.to, give: t.give, want: t.want }], { Prefer: 'return=minimal' });
 const answerTrade = (acc, id, answer) => rpc(acc, 'anideck_answer', { trade: id, answer });
 
-module.exports = { setFetch, usable, popular, pullSave, pushSave, profiles, friends, friendCards, trades, createTrade, answerTrade };
+module.exports = { setFetch, usable, pullSave, pushSave, profiles, friends, friendCards, trades, createTrade, answerTrade };

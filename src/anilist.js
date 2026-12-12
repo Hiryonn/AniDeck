@@ -27,15 +27,6 @@ function gql(query, variables = {}) {
   return run;
 }
 
-async function popularIds(n) {
-  const out = [];
-  for (let page = 1; out.length < n; page++) {
-    const d = await gql('query ($page: Int) { Page(page: $page, perPage: 50) { media(type: ANIME, isAdult: false, sort: POPULARITY_DESC) { id } } }', { page });
-    if (!d.Page.media.length) break;
-    out.push(...d.Page.media.map(m => m.id));
-  }
-  return out.slice(0, n);
-}
 // Recherche dans tous les animés d'AniList, à la demande du joueur
 async function search(q) {
   const d = await gql(`query ($q: String) { Page(perPage: 12) { media(search: $q, type: ANIME, isAdult: false, sort: SEARCH_MATCH) {
@@ -46,11 +37,11 @@ async function search(q) {
 const LINKS = ['PREQUEL', 'SEQUEL', 'PARENT', 'SIDE_STORY', 'SUMMARY', 'ALTERNATIVE'];
 async function casts(ids) {
   const out = [];
-  for (let i = 0; i < ids.length; i += 10) {
-    const d = await gql(`query ($ids: [Int]) { Page(perPage: 10) { media(id_in: $ids, type: ANIME) {
+  for (let i = 0; i < ids.length; i += 50) {
+    const d = await gql(`query ($ids: [Int]) { Page(perPage: 50) { media(id_in: $ids, type: ANIME) {
       id title { romaji english } seasonYear startDate { year } genres isAdult coverImage { large }
       relations { edges { relationType node { id } } }
-      characters(sort: [ROLE, RELEVANCE, ID], perPage: 15) { edges { role node { id name { full userPreferred } image { large } } } } } } }`, { ids: ids.slice(i, i + 10) });
+      characters(sort: [ROLE, RELEVANCE, ID], perPage: 15) { edges { role node { id name { full userPreferred } image { large } } } } } } }`, { ids: ids.slice(i, i + 50) });
     for (const m of d.Page.media) {
       out.push({
         id: m.id, title: { romaji: m.title.romaji || '', english: m.title.english || '' }, year: m.seasonYear || (m.startDate && m.startDate.year) || null,
@@ -80,4 +71,4 @@ function cleanDescription(s) {
     .replace(/\n{3,}/g, '\n\n').trim();
 }
 
-module.exports = { setFetch, popularIds, search, casts, character, cleanDescription };
+module.exports = { setFetch, search, casts, character, cleanDescription };

@@ -16,6 +16,7 @@ contextBridge.exposeInMainWorld('api', {
   refreshPool: () => call('pool:refresh'),
   open: (kind, albumId) => call('pack:open', kind, albumId || null),
   recycle: ids => call('cards:recycle', ids || null),
+  album: id => call('album', id),
   searchAnimes: q => call('animes:search', q),
   addAnime: id => call('animes:add', id),
   removeAlbum: id => call('animes:remove', id),

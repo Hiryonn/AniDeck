@@ -15,6 +15,8 @@ test("raretés : importance dans la série", () => {
   assert.deepStrictEqual([...G.castTiers(cast).values()], [5, 4, 4, 4, 4, 4, 3, 3, 3, 3, 3, 2, 2, 2, 2, 2, 1, 1, 1]);
   // petit groupe de principaux, série pas réglée à la main : tous héros
   assert.deepStrictEqual([...G.castTiers([...Array(4).fill('MAIN'), 'SUPPORTING'].map((role, i) => ({ id: 1e7 + i, role, place: i }))).values()], [5, 5, 5, 5, 3]);
+  // longue franchise : le premier rôle de chaque série
+  assert.deepStrictEqual([...G.castTiers([0, 1, 2, 3, 0, 1].map((place, i) => ({ id: 1e7 + i, role: 'MAIN', place }))).values()].filter(t => t === 5).length, 2);
   // un principal passe devant un secondaire, même ajouté par une saison plus tardive
   const t = G.castTiers([{ id: 1, role: 'SUPPORTING', place: 0 }, { id: 2, role: 'MAIN', place: 4 }, { id: 3, role: 'MAIN', place: 0 }]);
   assert.deepStrictEqual([t.get(3), t.get(2), t.get(1)], [5, 5, 3]);
@@ -56,8 +58,6 @@ test('paquets gratuits : recharge, plafond, horloge reculée', () => {
   assert.deepStrictEqual(G.charges({ n: 1, at: 500 }, 100), { n: 1, at: 100 });
 });
 test('dates : semaine du lundi, genre du jour stable et varié', () => {
-  assert.strictEqual(G.weekKey(new Date(2026, 11, 13, 23).getTime()), '2026-12-07');
-  assert.strictEqual(G.weekKey(new Date(2026, 11, 14, 1).getTime()), '2026-12-14');
   const g = ['A', 'B', 'C', 'D', 'E', 'F'];
   assert.strictEqual(G.dailyGenre('2026-12-12', g), G.dailyGenre('2026-12-12', g.slice().reverse()));
   assert.ok(new Set(Array.from({ length: 28 }, (_, i) => G.dailyGenre('2026-12-' + String(i + 1).padStart(2, '0'), g))).size >= 4);

@@ -77,6 +77,7 @@ button.card:hover:not(:disabled) { transform: translateY(-3px); } .card { transi
 .album, .trade { display: flex; gap: 14px; align-items: center; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 10px; }
 .album:hover { border-color: var(--blue); } .album.full { border-color: var(--t4); } .album > span:last-child { flex: 1; min-width: 0; } .album small { color: var(--muted); display: block; margin: 4px 0; }
 .cover { width: 54px; height: 76px; border-radius: 4px; background: var(--panel2) center/cover; flex: none; }
+.more { text-align: center; margin: 24px 0; }
 .album .btn { padding: 6px 12px; margin-top: 4px; }
 .bar { display: block; height: 5px; border-radius: 3px; background: var(--panel2); overflow: hidden; } .bar i { display: block; height: 100%; background: var(--t3); } .full .bar i { background: var(--t4); }
 .av { width: 42px; height: 42px; border-radius: 50%; background: var(--panel2) center/cover; display: grid; place-items: center; font-weight: 700; flex: none; }

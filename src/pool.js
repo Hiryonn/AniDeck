@@ -1,25 +1,17 @@
-// Personnages du jeu : 150 animés de départ (75 au plus venus d'AniRate, le reste parmi les plus connus),
+// Personnages du jeu : les animés de src/animes.json (identifiants seulement, refaits par tools/animes.js),
 // 15 personnages par animé, plus ceux que le joueur ajoute lui-même par la recherche. AniList interdit
-// de copier son catalogue en masse : on ne demande que ce qui sert au jeu, une fois par semaine.
+// de copier son catalogue en masse : on ne demande que ce qui sert au jeu, et on le garde 4 semaines.
 // https://docs.anilist.co/guide/terms-of-use
 'use strict';
-const fs = require('fs');
-const path = require('path');
 const G = require('./cards');
 const anilist = require('./anilist');
-const cloud = require('./cloud');
 
-const VERSION = 4; // à augmenter quand le calcul change : la liste gardée sur le PC est refaite
-const BASE_ANIMES = 150;
-const FROM_LISTS = 75; // au plus : une très longue liste AniRate ne doit pas chasser les séries connues
+const VERSION = 5; // à augmenter quand le format change : la liste gardée sur le PC est refaite
+const BASE = require('./animes.json'); // du plus connu au moins connu
+const KEEP = 28 * 86400 * 1000;
 const MAX_ADDED = 300; // animés ajoutés par un joueur
 
-// Liste AniRate de ce PC (lecture seule) : sert sans compte
-function localAniRate(appData = process.env.APPDATA) {
-  const read = f => { try { return JSON.parse(fs.readFileSync(path.join(appData || '', 'AniRate', 'data', f), 'utf8')); } catch { return {}; } };
-  return Object.values(read('list.json').entries || {}).filter(e => e && e.id && e.status !== 'PLANNING');
-}
-const fetchMedias = async ids => (await anilist.casts(ids)).filter(m => !m.isAdult && m.characters.length);
+const fetchMedias = async ids => (await anilist.casts(ids)).filter(m => !m.isAdult && m.characters.length).map(m => ({ ...m, at: Date.now() }));
 
 /** Albums, personnages et raretés à partir des animés (sans réseau) */
 function assemble(medias) {
@@ -43,18 +35,14 @@ function assemble(medias) {
   for (const cast of casts.values()) for (const [id, t] of G.castTiers(cast)) tiers.set(id, t);
   return { medias, albums: [...albums.values()], chars: [...chars.values()].map(({ place, ...c }) => ({ ...c, tier: tiers.get(c.id) })) };
 }
+const empty = () => ({ v: VERSION, none: {}, ...assemble([]) }); // none : animés sans personnage utilisable -> date
 /** Même liste avec ces animés en plus (ou en moins) */
-const withMedias = (pool, more) => ({ ...pool, ...assemble([...pool.medias.filter(m => !more.some(x => x.id === m.id)), ...more]) });
+const withMedias = (pool, more) => { const ids = new Set(more.map(m => m.id)); return { ...pool, ...assemble([...pool.medias.filter(m => !ids.has(m.id)), ...more]) }; };
 const without = (pool, ids) => ({ ...pool, ...assemble(pool.medias.filter(m => !ids.includes(m.id))) });
-
-async function build(acc, added = [], local = localAniRate()) {
-  let ids = cloud.usable(acc) ? await cloud.popular(acc, FROM_LISTS) : [];
-  const online = ids.length > 0;
-  if (!online) ids = local.sort((a, b) => (b.score || 0) - (a.score || 0)).map(e => e.id);
-  ids = [...new Set(ids)].slice(0, FROM_LISTS);
-  ids = [...new Set([...ids, ...await anilist.popularIds(BASE_ANIMES)])].slice(0, BASE_ANIMES);
-  const base = ids.slice();
-  return { v: VERSION, week: G.weekKey(), online, builtAt: Date.now(), base, ...assemble(await fetchMedias([...new Set([...ids, ...added])])) };
+/** Animés à demander : jamais chargés, ou gardés depuis trop longtemps */
+function todo(pool, want, maxAge = KEEP, now = Date.now()) {
+  const at = new Map(pool.medias.map(m => [m.id, m.at || 0]));
+  return want.filter(id => now - (at.get(id) || pool.none[id] || 0) > maxAge);
 }
 
-module.exports = { VERSION, MAX_ADDED, fetchMedias, assemble, withMedias, without, build, localAniRate };
+module.exports = { VERSION, BASE, MAX_ADDED, fetchMedias, assemble, empty, withMedias, without, todo };

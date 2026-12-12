@@ -16,9 +16,11 @@ process.env.EDNID_GAME_ID = 'anideck';
 process.env.EDNID_DATA_DIR = path.join(OUT, 'launcher');
 
 const G = require('../src/cards');
+const { BASE } = require('../src/pool');
+BASE.splice(0, BASE.length, 1); // un seul animé de départ
 const chars = Array.from({ length: 100 }, (_, i) => ({ id: i + 1, name: 'P' + (i + 1), image: '', role: 'MAIN', album: 1, tier: (i % 5) + 1 }));
-fs.writeFileSync(path.join(DATA, 'personnages.json'), JSON.stringify({ v: require('../src/pool').VERSION, week: G.weekKey(), albums: [{ id: 1, title: { romaji: 'A' }, genres: ['Action'], cover: '', ids: [1] }], chars, base: [1],
-  medias: [{ id: 1, title: { romaji: 'A' }, year: 2000, genres: ['Action'], cover: '', relations: [], characters: chars.map(({ id, name, image, role }) => ({ id, name, image, role })) }] }));
+fs.writeFileSync(path.join(DATA, 'personnages.json'), JSON.stringify({ v: require('../src/pool').VERSION, none: {}, albums: [{ id: 1, title: { romaji: 'A' }, genres: ['Action'], cover: '', ids: [1] }], chars, 
+  medias: [{ id: 1, at: Date.now(), title: { romaji: 'A' }, year: 2000, genres: ['Action'], cover: '', relations: [], characters: chars.map(({ id, name, image, role }) => ({ id, name, image, role })) }] }));
 const local = G.emptySave();
 for (const id of [1, 2, 3]) G.addCard(local, chars[id - 1]);
 local.updatedAt = 1000;
@@ -130,7 +132,7 @@ app.whenReady().then(async () => {
     const add = await js('api.addAnime(900)');
     assert.ok(add.ok, add.error);
     assert.strictEqual(add.data.state.albums.length, 2);
-    assert.strictEqual(add.data.state.chars.filter(c => c.album === 900).length, 6);
+    assert.strictEqual((await js('api.album(900)')).data.length, 6);
     assert.strictEqual((await js(`api.searchAnimes('rare')`)).data[0].album, 900);
     await sync();
     await sleep(10500); // envoi groupé de la sauvegarde

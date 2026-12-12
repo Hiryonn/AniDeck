@@ -25,14 +25,13 @@ const RULES = {
 /* ------------------------------------ Dates ------------------------------------ */
 const pad = n => String(n).padStart(2, '0');
 const dayKey = (now = Date.now()) => { const d = new Date(now); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
-// lundi de la semaine : la liste des personnages est mise à jour une fois par semaine
-const weekKey = (now = Date.now()) => { const d = new Date(now); d.setHours(12, 0, 0, 0); d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); return dayKey(d.getTime()); };
 
 /* ----------------------------------- Raretés ----------------------------------- */
 const ROLE_ORDER = { MAIN: 0, SUPPORTING: 1, BACKGROUND: 2 };
 // Héros choisis à la main (identifiants AniList) : tous « Mythique », même à plusieurs dans un album et
 // même si AniList les classe secondaires. Sans héros ici : les personnages principaux s'ils sont 4 au plus
-// (un petit groupe de même importance), sinon le premier seulement. Si tu ajoutes une série, mets-y tous ses héros.
+// (un petit groupe de même importance), sinon le premier
+// de chaque série de l'album (un héros par Gundam). Si tu ajoutes une série, mets-y tous ses héros.
 const HEROES = new Set([
   13701, 13700, 13917, // Toaru : Mikoto Misaka, Touma Kamijou, Accelerator
   17, 13, // NARUTO : Naruto Uzumaki, Sasuke Uchiha
@@ -96,12 +95,13 @@ const MAX_HEROES = 4, MAX_GOLD = 5, COLOR = 3, INK = 5;
 function castTiers(cast) {
   const list = cast.map((c, i) => ({ ...c, i })).sort((a, b) => HEROES.has(b.id) - HEROES.has(a.id) || (ROLE_ORDER[a.role] ?? 2) - (ROLE_ORDER[b.role] ?? 2) || a.place - b.place || a.i - b.i);
   const mains = list.filter(c => c.role === 'MAIN').length;
-  const group = !list.some(c => HEROES.has(c.id)) && mains <= MAX_HEROES;
+  const listed = list.some(c => HEROES.has(c.id));
+  const hero = c => (listed ? HEROES.has(c.id) : c.role === 'MAIN' && (mains <= MAX_HEROES || c.place === 0));
   const out = new Map();
   let gold = 0, second = 0;
   list.forEach((c, i) => {
     let t = 1;
-    if (i === 0 || HEROES.has(c.id) || (group && c.role === 'MAIN')) t = 5;
+    if (i === 0 || hero(c)) t = 5;
     else if (c.role === 'MAIN') t = gold++ < MAX_GOLD ? 4 : 3;
     else if (c.role === 'SUPPORTING') { t = second < COLOR ? 3 : second < COLOR + INK ? 2 : 1; second++; }
     out.set(c.id, t);
@@ -229,7 +229,8 @@ function settle(save, trades, uid) {
 
 /* ------------------------------------ Albums ------------------------------------ */
 /**
- * Regroupe les saisons d'une même série : liées dans AniList, ou au moins 3 personnages en commun.
+ * Regroupe les saisons d'une même série : liées dans AniList, ou au moins 3 personnages en commun et la moitié
+ * du plus petit casting (un épisode croisé comme Isekai Quartet ne doit pas réunir des séries différentes).
  * medias : [{ id, year, relations: [id], characters: [{ id }] }] -> Map id -> id de l'album
  */
 function groupAlbums(medias) {
@@ -242,6 +243,7 @@ function groupAlbums(medias) {
     const first = year.get(a) - year.get(b) || a - b;
     if (first <= 0) parent.set(b, a); else parent.set(a, b);
   };
+  const size = new Map(medias.map(m => [m.id, (m.characters || []).length]));
   const byChar = new Map();
   const shared = new Map();
   for (const m of medias) {
@@ -250,7 +252,7 @@ function groupAlbums(medias) {
       for (const o of byChar.get(c.id) || []) {
         const k = o + ':' + m.id;
         shared.set(k, (shared.get(k) || 0) + 1);
-        if (shared.get(k) === 3) union(o, m.id);
+        if (shared.get(k) >= Math.max(3, Math.min(size.get(o), size.get(m.id)) / 2)) union(o, m.id);
       }
       byChar.set(c.id, [...(byChar.get(c.id) || []), m.id]);
     }
@@ -258,4 +260,4 @@ function groupAlbums(medias) {
   return new Map(medias.map(m => [m.id, find(m.id)]));
 }
 
-module.exports = { TIERS, RULES, value, dayKey, weekKey, HEROES, castTiers, draw, expectedValue, albumPrice, charges, dailyGenre, emptySave, isEmpty, cardInfo, cleanCards, addCard, takeCard, recycle, settle, groupAlbums };
+module.exports = { TIERS, RULES, value, dayKey, HEROES, castTiers, draw, expectedValue, albumPrice, charges, dailyGenre, emptySave, isEmpty, cardInfo, cleanCards, addCard, takeCard, recycle, settle, groupAlbums };
