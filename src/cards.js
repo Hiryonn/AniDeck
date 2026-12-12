@@ -4,11 +4,11 @@
 // Les raretés suivent les étapes de fabrication d'un dessin animé.
 // odds : chances en % pour chaque carte ; value : éclats gagnés en recyclant un doublon.
 const TIERS = [
-  { id: 1, name: 'Esquisse', odds: 50, value: 2, share: 0.40 },
-  { id: 2, name: 'Encrage', odds: 29, value: 5, share: 0.28 },
-  { id: 3, name: 'Couleur', odds: 15, value: 15, share: 0.19 },
-  { id: 4, name: 'Or', odds: 5, value: 50, share: 0.10 },
-  { id: 5, name: 'Image clé', odds: 1, value: 200, share: 0.03 },
+  { id: 1, name: 'Esquisse', odds: 50, value: 2 },
+  { id: 2, name: 'Encrage', odds: 29, value: 5 },
+  { id: 3, name: 'Couleur', odds: 15, value: 15 },
+  { id: 4, name: 'Or', odds: 5, value: 50 },
+  { id: 5, name: 'Image clé', odds: 1, value: 200 },
 ];
 const value = t => (TIERS[t - 1] || TIERS[0]).value;
 
@@ -26,37 +26,44 @@ const RULES = {
 /* ------------------------------------ Dates ------------------------------------ */
 const pad = n => String(n).padStart(2, '0');
 const dayKey = (now = Date.now()) => { const d = new Date(now); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
-// lundi de la semaine : les raretés changent une fois par semaine
+// lundi de la semaine : la liste des personnages est mise à jour une fois par semaine
 const weekKey = (now = Date.now()) => { const d = new Date(now); d.setHours(12, 0, 0, 0); d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); return dayKey(d.getTime()); };
 
 /* ----------------------------------- Raretés ----------------------------------- */
-const ROLE_BONUS = { MAIN: 15, SUPPORTING: 0, BACKGROUND: -15 };
-const PRIOR = 3; // poids du point de départ, en votes : un seul 10/10 ne suffit pas
-
+const ROLE_ORDER = { MAIN: 0, SUPPORTING: 1, BACKGROUND: 2 };
+// AniList place parfois un autre personnage principal devant le vrai héros : corrigé à la main ici
+// (identifiants AniList des personnages). Ajoute une ligne pour corriger une autre série.
+const HEROES = new Set([
+  80, // Light Yagami
+  89028, // Izuku Midoriya
+  127212, // Yuuji Itadori
+  123285, // Asta
+  121725, // Emma
+  130102, // Denji
+  88573, // Subaru Natsuki
+  69407, // Kousei Arima
+  80491, // Shouya Ishida
+  64749, // Tatsumi
+  138101, // Loid Forger
+]);
+const MAX_GOLD = 5, COLOR = 3, INK = 5;
 /**
- * Cote d'un personnage (0 à ~120). Départ : note AniRate de son animé et son rôle.
- * Les votes sur le personnage prennent ensuite le dessus ; les favoris ajoutent un bonus.
- * vote : { scored, mean, favourites } ou rien. place : rang du personnage dans le casting (0 = premier).
+ * Raretés d'un album, selon l'importance dans la série : le héros est « Image clé », les autres
+ * personnages principaux « Or » (5 au plus, puis « Couleur »). Parmi les secondaires, les 3 premiers
+ * sont « Couleur », les 5 suivants « Encrage », le reste « Esquisse ». Les figurants : « Esquisse ».
+ * cast : [{ id, role, place }], place = rang dans la distribution d'AniList -> Map id -> 1…5
  */
-function rating(role, animeMean, vote, place = 0) {
-  // la note de l'animé compte pour moitié : sinon tout le casting d'une série bien notée serait rare
-  const base = 65 + ((animeMean > 0 ? animeMean : 65) - 65) / 2 + (ROLE_BONUS[role] || 0) - Math.min(15, place);
-  const v = vote || {};
-  const n = v.scored || 0;
-  const s = (PRIOR * base + n * (v.mean || 0)) / (PRIOR + n);
-  return s + Math.min(12, 4 * Math.log2(1 + (v.favourites || 0)));
-}
-
-/** Répartit les personnages en raretés selon leur rang. chars : [{ id, rating }] -> Map id -> 1…5 */
-function assignTiers(chars) {
-  const list = chars.slice().sort((a, b) => b.rating - a.rating || a.id - b.id);
+function castTiers(cast) {
+  const list = cast.map((c, i) => ({ ...c, i })).sort((a, b) => (ROLE_ORDER[a.role] ?? 2) - (ROLE_ORDER[b.role] ?? 2) || HEROES.has(b.id) - HEROES.has(a.id) || a.place - b.place || a.i - b.i);
   const out = new Map();
-  let i = 0, edge = 0;
-  for (const t of TIERS.slice().reverse()) {
-    edge += t.share * list.length;
-    const end = t.id === 1 ? list.length : Math.max(i + (list.length >= 25 ? 1 : 0), Math.round(edge));
-    for (; i < end && i < list.length; i++) out.set(list[i].id, t.id);
-  }
+  let gold = 0, second = 0;
+  list.forEach((c, i) => {
+    let t = 1;
+    if (i === 0) t = 5;
+    else if (c.role === 'MAIN') t = gold++ < MAX_GOLD ? 4 : 3;
+    else if (c.role === 'SUPPORTING') { t = second < COLOR ? 3 : second < COLOR + INK ? 2 : 1; second++; }
+    out.set(c.id, t);
+  });
   return out;
 }
 
@@ -208,4 +215,4 @@ function groupAlbums(medias) {
   return new Map(medias.map(m => [m.id, find(m.id)]));
 }
 
-module.exports = { TIERS, RULES, value, dayKey, weekKey, rating, assignTiers, draw, expectedValue, albumPrice, charges, dailyGenre, emptySave, isEmpty, cardInfo, cleanCards, addCard, takeCard, recycle, settle, groupAlbums };
+module.exports = { TIERS, RULES, value, dayKey, weekKey, HEROES, castTiers, draw, expectedValue, albumPrice, charges, dailyGenre, emptySave, isEmpty, cardInfo, cleanCards, addCard, takeCard, recycle, settle, groupAlbums };

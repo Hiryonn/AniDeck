@@ -8,22 +8,17 @@ let n = 0;
 const test = (name, fn) => { try { fn(); n++; } catch (e) { console.error('✗ ' + name); throw e; } };
 let seed = 7;
 const rng = () => { seed = (seed + 0x6D2B79F5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
-const pool = Array.from({ length: 1000 }, (_, i) => ({ id: i + 1, rating: 1000 - i }));
-const tiers = G.assignTiers(pool);
-const chars = pool.map(c => ({ id: c.id, tier: tiers.get(c.id), name: 'P' + c.id }));
+const chars = Array.from({ length: 1000 }, (_, i) => ({ id: i + 1, tier: i < 60 ? 5 : i < 150 ? 4 : i < 350 ? 3 : i < 650 ? 2 : 1, name: 'P' + (i + 1) }));
 
-test('raretés : parts respectées, les mieux cotés en haut', () => {
-  const count = [1, 2, 3, 4, 5].map(t => chars.filter(c => c.tier === t).length);
-  assert.deepStrictEqual(count, [400, 280, 190, 100, 30]);
-  assert.strictEqual(tiers.get(1), 5); assert.strictEqual(tiers.get(1000), 1);
-  assert.strictEqual(G.assignTiers(pool.slice(0, 3)).size, 3);
-});
-test('un seul 10/10 ne bat pas un perso très voté', () => {
-  const one = G.rating('SUPPORTING', 70, { scored: 1, mean: 100 });
-  const many = G.rating('SUPPORTING', 70, { scored: 20, mean: 90 });
-  assert.ok(one < many);
-  assert.ok(G.rating('MAIN', 80) > G.rating('SUPPORTING', 80));
-  assert.ok(G.rating('MAIN', 80, { favourites: 5 }) > G.rating('MAIN', 80));
+test("raretés : importance dans la série", () => {
+  const cast = [...Array(8).fill('MAIN'), ...Array(10).fill('SUPPORTING'), 'BACKGROUND'].map((role, i) => ({ id: i + 1, role, place: i }));
+  assert.deepStrictEqual([...G.castTiers(cast).values()], [5, 4, 4, 4, 4, 4, 3, 3, 3, 3, 3, 2, 2, 2, 2, 2, 1, 1, 1]);
+  // un principal passe devant un secondaire, même ajouté par une saison plus tardive
+  const t = G.castTiers([{ id: 1, role: 'SUPPORTING', place: 0 }, { id: 2, role: 'MAIN', place: 4 }, { id: 3, role: 'MAIN', place: 0 }]);
+  assert.deepStrictEqual([t.get(3), t.get(2), t.get(1)], [5, 4, 3]);
+  const hero = [...G.HEROES][0];
+  assert.strictEqual(G.castTiers([{ id: 1, role: 'MAIN', place: 0 }, { id: hero, role: 'MAIN', place: 3 }]).get(hero), 5);
+  assert.strictEqual(G.castTiers([]).size, 0);
 });
 test('tirage : 5 cartes différentes, dernière carte garantie', () => {
   for (let i = 0; i < 2000; i++) {

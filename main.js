@@ -302,7 +302,7 @@ app.whenReady().then(() => {
   fs.mkdirSync(DATA_DIR, { recursive: true });
   texts = readJson('textes.json', {});
   const p = readJson('personnages.json', null);
-  if (p && p.chars && p.chars.length) setPool(p);
+  if (p && p.chars && p.chars.length && p.v === pools.VERSION) setPool(p);
   save = loadSave(null);
   registerIpc();
   ednid = ednidLink.bindElectron({ ipcMain, getWindow: () => win, nativeImage });

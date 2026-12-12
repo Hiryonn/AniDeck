@@ -167,7 +167,7 @@ async function viewOffer() {
 function viewRules() {
   const R = S.rules;
   $('#view').innerHTML = `<div class="text"><h1>Règles</h1>
-    <h2>Les raretés</h2><p>La rareté d'un personnage dépend des notes et des favoris dans AniRate. Sans vote, elle part de la note de son animé et de son rôle. Elle est recalculée chaque lundi, et tes cartes suivent : un personnage peut monter ou descendre.</p>
+    <h2>Les raretés</h2><p>La rareté d'un personnage dépend de son importance dans sa série. Chaque album a un seul héros en ${esc(tierName(5))}. Les autres personnages principaux sont en ${esc(tierName(4))} (5 au plus, les suivants en ${esc(tierName(3))}). Les 3 premiers secondaires sont en ${esc(tierName(3))}, les 5 suivants en ${esc(tierName(2))} et le reste en ${esc(tierName(1))}.</p>
     <table><tr><th>Rareté</th><th>Chance par carte</th><th>Éclats par doublon</th></tr>${S.tiers.map(t => `<tr><td><b class="c${t.id}">${'★'.repeat(t.id)} ${esc(t.name)}</b></td><td>${t.odds} %</td><td>${t.value}</td></tr>`).join('')}</table>
     <p>La dernière carte d'un paquet est toujours ${esc(tierName(R.lastMinTier))} ou mieux. Si un paquet ne contient pas une rareté, la plus proche la remplace.</p>
     <h2>Les paquets</h2><p>Un paquet gratuit revient toutes les ${R.rechargeMs / 3600000} heures, jusqu'à ${R.maxCharges} en réserve. Le paquet du jour change de genre chaque jour.</p>

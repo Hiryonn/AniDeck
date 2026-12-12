@@ -17,7 +17,7 @@ process.env.EDNID_DATA_DIR = path.join(OUT, 'launcher');
 
 const G = require('../src/cards');
 const chars = Array.from({ length: 100 }, (_, i) => ({ id: i + 1, name: 'P' + (i + 1), image: '', role: 'MAIN', album: 1, tier: (i % 5) + 1 }));
-fs.writeFileSync(path.join(DATA, 'personnages.json'), JSON.stringify({ week: G.weekKey(), albums: [{ id: 1, title: { romaji: 'A' }, genres: ['Action'], cover: '' }], chars }));
+fs.writeFileSync(path.join(DATA, 'personnages.json'), JSON.stringify({ v: require('../src/pool').VERSION, week: G.weekKey(), albums: [{ id: 1, title: { romaji: 'A' }, genres: ['Action'], cover: '' }], chars }));
 const local = G.emptySave();
 for (const id of [1, 2, 3]) G.addCard(local, chars[id - 1]);
 local.updatedAt = 1000;

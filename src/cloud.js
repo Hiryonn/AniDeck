@@ -1,5 +1,5 @@
-// En ligne, avec le compte Ednid du launcher : notes AniRate (raretés), sauvegarde, échanges entre amis.
-// Tables : ednid-factory/supabase/anideck.sql (et anirate.sql, anirate-persos.sql, aniquizz.sql).
+// En ligne, avec le compte Ednid du launcher : animés des joueurs AniRate, sauvegarde, échanges entre amis.
+// Tables : ednid-factory/supabase/anideck.sql (et aniquizz.sql).
 // Tant qu'un fichier SQL n'a pas été exécuté, la fonction concernée renvoie « missing-table » et le jeu continue.
 'use strict';
 const G = require('./cards');
@@ -28,24 +28,11 @@ async function call(acc, method, query, body, extra = {}) {
 }
 const rpc = (acc, name, args) => call(acc, 'POST', 'rpc/' + name, args);
 
-/* ------------------------------------ Raretés ------------------------------------ */
+/* ------------------------- Animés des joueurs AniRate ------------------------- */
 async function popular(acc, n) {
   const r = await rpc(acc, 'aniquizz_popular', { n });
   return r.ok ? (r.data || []).map(x => x.media_id) : [];
 }
-async function byChunks(acc, name, key, ids, pick) {
-  const out = new Map();
-  for (let i = 0; i < ids.length; i += 200) {
-    const r = await rpc(acc, name, { ids: ids.slice(i, i + 200) });
-    if (!r.ok) return null;
-    for (const x of r.data || []) out.set(x[key], pick(x));
-  }
-  return out;
-}
-const votes = x => ({ scored: x.scored || 0, mean: x.mean == null ? 0 : +x.mean, favourites: x.favourites || 0 });
-const animeVotes = (acc, ids) => byChunks(acc, 'anirate_community', 'media_id', ids, votes);
-const characterVotes = (acc, ids) => byChunks(acc, 'anirate_characters_community', 'character_id', ids, votes);
-
 /* ---------------------------------- Sauvegarde ---------------------------------- */
 async function pullSave(acc) {
   const r = await call(acc, 'GET', `anideck_saves?select=save&user_id=eq.${enc(acc && acc.user && acc.user.id)}`);
@@ -89,4 +76,4 @@ async function trades(acc, escrowIds = []) {
 const createTrade = (acc, t) => call(acc, 'POST', 'anideck_trades', [{ id: t.id, to_user: t.to, give: t.give, want: t.want }], { Prefer: 'return=minimal' });
 const answerTrade = (acc, id, answer) => rpc(acc, 'anideck_answer', { trade: id, answer });
 
-module.exports = { setFetch, usable, popular, animeVotes, characterVotes, pullSave, pushSave, profiles, friends, friendCards, trades, createTrade, answerTrade };
+module.exports = { setFetch, usable, popular, pullSave, pushSave, profiles, friends, friendCards, trades, createTrade, answerTrade };
