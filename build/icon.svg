@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <!-- Icône d'AniDeck : trois cartes en éventail, l'éclat découpé dans celle du dessus -->
+  <defs>
+    <linearGradient id="fond" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#ff6b5e"/><stop offset="1" stop-color="#b0123f"/>
+    </linearGradient>
+    <!-- Laisse un espace net entre la carte du dessus et les deux autres -->
+    <mask id="derriere" maskUnits="userSpaceOnUse" x="0" y="0" width="512" height="512">
+      <rect width="512" height="512" fill="#fff"/>
+      <rect x="157" y="97" width="198" height="286" rx="38" fill="#000"/>
+    </mask>
+    <mask id="eclat" maskUnits="userSpaceOnUse" x="0" y="0" width="512" height="512">
+      <rect width="512" height="512" fill="#fff"/>
+      <path d="M256 170Q267 229 316 240Q267 251 256 310Q245 251 196 240Q245 229 256 170Z" fill="#000" stroke="#000" stroke-width="8" stroke-linejoin="round"/>
+    </mask>
+  </defs>
+  <rect x="16" y="16" width="480" height="480" rx="118" fill="url(#fond)"/>
+  <g transform="translate(256 256) scale(1.14) translate(-256 -243)">
+    <g mask="url(#derriere)" fill="#fff" fill-opacity=".62">
+      <rect x="171" y="111" width="170" height="258" rx="26" transform="translate(0 -2) rotate(-20 256 420)"/>
+      <rect x="171" y="111" width="170" height="258" rx="26" transform="translate(0 -2) rotate(20 256 420)"/>
+    </g>
+    <rect x="171" y="111" width="170" height="258" rx="26" fill="#fff" mask="url(#eclat)"/>
+  </g>
+</svg>
