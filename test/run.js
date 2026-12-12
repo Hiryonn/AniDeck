@@ -41,7 +41,7 @@ test('chances annoncées = chances réelles', () => {
   for (let i = 0; i < 20000; i++) for (const c of G.draw(chars, rng).slice(0, 4)) seen[c.tier]++;
   for (const t of G.TIERS) assert.ok(Math.abs((seen[t.id] / 80000) * 100 - t.odds) < 0.7, t.name + ' ' + seen[t.id] / 800);
 });
-test('éclats : aucun paquet payant ne rapporte plus que son prix en moyenne', () => {
+test('éclats : aucun booster payant ne rapporte plus que son prix en moyenne', () => {
   assert.ok(G.expectedValue(chars) < G.RULES.mixPrice);
   for (const set of [[5, 5, 5, 5, 5], [4, 4, 4, 5, 5], [1, 1, 1, 1, 5], [1, 1, 2, 4, 5, 5, 5], [1, 2, 3, 3, 4, 4, 4, 5]]) {
     const album = set.map((tier, i) => ({ id: i + 1, tier }));
@@ -50,7 +50,7 @@ test('éclats : aucun paquet payant ne rapporte plus que son prix en moyenne', (
     assert.ok(sum / 4000 <= G.albumPrice(album), `${set} : ${sum / 4000} > ${G.albumPrice(album)}`);
   }
 });
-test('paquets gratuits : recharge, plafond, horloge reculée', () => {
+test('boosters gratuits : recharge, plafond, horloge reculée', () => {
   const H = G.RULES.rechargeMs;
   assert.strictEqual(G.charges(null, 0).n, 6);
   assert.deepStrictEqual(G.charges({ n: 2, at: 0 }, 2.5 * H), { n: 4, at: 2 * H });

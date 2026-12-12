@@ -37,9 +37,14 @@ app.whenReady().then(async () => {
     win.setSize(1320, 860);
     await until('!!S');
     console.log(await js(`JSON.stringify({ persos: S.total, albums: S.albums.length })`));
-    await shot('1-paquets');
+    await shot('1-boosters');
     await js(`document.querySelector('[data-open="daily"]').click()`);
+    await until(`!!document.querySelector('[data-tear]')`, 10);
+    await shot('2a-booster');
+    await js(`document.querySelector('[data-tear]').click()`);
+    await sleep(330); fs.writeFileSync(path.join(OUT, '2b-dechire.png'), (await win.webContents.capturePage()).toPNG());
     await until(`document.querySelectorAll('.flip').length === 5`, 10);
+    await shot('2c-dos');
     await js(`document.querySelector('[data-flipall]').click()`);
     await shot('2-ouverture');
     for (let i = 0; i < 6; i++) await js(`api.open('free').then(r => { if (r.ok) setState(r.data.state); closeOverlay(); })`);

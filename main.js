@@ -132,7 +132,7 @@ async function removeAlbum(albumId) {
   return { state: state() };
 }
 
-/* ------------------------------------ Paquets ------------------------------------ */
+/* ------------------------------------ Boosters ------------------------------------ */
 const bigGenres = () => {
   const n = {};
   const genres = new Map(pool.albums.map(a => [a.id, a.genres]));
@@ -147,10 +147,10 @@ function openPack(kind, albumId) {
   let chars = pool.chars, minLast = R.lastMinTier, price = 0;
   save.charges = G.charges(save.charges);
   if (kind === 'free') {
-    if (save.charges.n < 1) throw new Error('Plus de paquet gratuit pour le moment.');
+    if (save.charges.n < 1) throw new Error('Plus de booster gratuit pour le moment.');
     save.charges.n--;
   } else if (kind === 'daily') {
-    if (save.daily === G.dayKey()) throw new Error("Tu as déjà ouvert le paquet du jour.");
+    if (save.daily === G.dayKey()) throw new Error("Tu as déjà ouvert le booster du jour.");
     const g = G.dailyGenre(G.dayKey(), bigGenres());
     if (g) chars = genreChars(g);
     minLast = R.dailyMinTier;
@@ -158,9 +158,9 @@ function openPack(kind, albumId) {
   } else if (kind === 'mix') price = R.mixPrice;
   else if (kind === 'album') {
     chars = albumChars(+albumId);
-    if (chars.length < R.packSize) throw new Error('Cet album est trop petit pour avoir son paquet.');
+    if (chars.length < R.packSize) throw new Error('Cet album est trop petit pour avoir son booster.');
     price = G.albumPrice(chars);
-  } else throw new Error('Paquet inconnu.');
+  } else throw new Error('Booster inconnu.');
   if (save.shards < price) throw new Error(`Il te manque ${price - save.shards} éclats.`);
   save.shards -= price;
 

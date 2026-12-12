@@ -14,13 +14,13 @@ const value = t => (TIERS[t - 1] || TIERS[0]).value;
 
 const RULES = {
   packSize: 5,
-  rechargeMs: 2 * 3600 * 1000, // un paquet gratuit toutes les 2 h
+  rechargeMs: 2 * 3600 * 1000, // un booster gratuit toutes les 2 h
   maxCharges: 6,
   mixPrice: 100, // éclats
   albumPrice: 150, // au moins ; plus cher pour un album plein de cartes rares (voir albumPrice)
   lastMinTier: 2, // la dernière carte est au moins « Rare »
-  dailyMinTier: 3, // … et au moins « Épique » dans le paquet du jour
-  pity: 60, // « Mythique » sûre au bout de 60 paquets sans en voir
+  dailyMinTier: 3, // … et au moins « Épique » dans le booster du jour
+  pity: 60, // « Mythique » sûre au bout de 60 boosters sans en voir
 };
 
 /* ------------------------------------ Dates ------------------------------------ */
@@ -119,7 +119,7 @@ function castTiers(cast) {
 }
 
 /* ----------------------------------- Tirages ----------------------------------- */
-// Rareté vide dans ce paquet : la plus proche en dessous, sinon au-dessus
+// Rareté vide dans ce booster : la plus proche en dessous, sinon au-dessus
 function nearest(byTier, t) {
   for (let k = t; k >= 1; k--) if (byTier[k] && byTier[k].length) return k;
   for (let k = t + 1; k <= 5; k++) if (byTier[k] && byTier[k].length) return k;
@@ -131,7 +131,7 @@ function rollTier(rng, min = 1) {
   for (const t of list) { r -= t.odds; if (r < 0) return t.id; }
   return list[0].id;
 }
-/** chars : [{ id, tier }] -> cartes tirées, sans répétition dans un même paquet */
+/** chars : [{ id, tier }] -> cartes tirées, sans répétition dans un même booster */
 function draw(chars, rng, { minLast = RULES.lastMinTier, sure = false, size = RULES.packSize } = {}) {
   const byTier = {};
   for (const c of chars) (byTier[c.tier] = byTier[c.tier] || []).push(c);
@@ -145,7 +145,7 @@ function draw(chars, rng, { minLast = RULES.lastMinTier, sure = false, size = RU
   return out;
 }
 
-// Éclats rendus en moyenne si tout un paquet est recyclé : sert à ne jamais vendre à perte
+// Éclats rendus en moyenne si tout un booster est recyclé : sert à ne jamais vendre à perte
 function expectedValue(chars, minLast = RULES.lastMinTier) {
   const byTier = {};
   for (const c of chars) (byTier[c.tier] = byTier[c.tier] || []).push(c);
@@ -162,7 +162,7 @@ const albumPrice = chars => {
   return Math.max(RULES.albumPrice, Math.ceil(Math.max(expectedValue(chars) * 2, all * RULES.packSize * 1.1) / 10) * 10);
 };
 
-/* ------------------------------- Paquets gratuits ------------------------------- */
+/* ------------------------------- Boosters gratuits ------------------------------- */
 function charges(c, now = Date.now()) {
   if (!c || !Number.isFinite(c.at)) return { n: RULES.maxCharges, at: now };
   if (c.at > now) return { n: c.n, at: now }; // horloge reculée : on repart de maintenant
@@ -170,7 +170,7 @@ function charges(c, now = Date.now()) {
   const n = Math.min(RULES.maxCharges, c.n + gained);
   return { n, at: n >= RULES.maxCharges ? now : c.at + gained * RULES.rechargeMs };
 }
-// Genre du paquet du jour : le même pour tout le monde
+// Genre du booster du jour : le même pour tout le monde
 function dailyGenre(day, genres) {
   if (!genres.length) return null;
   let h = 2166136261;

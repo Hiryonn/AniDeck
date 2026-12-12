@@ -1,4 +1,4 @@
-/* AniDeck : table lumineuse d'animateur. Papier, encre, bleu de crayon et perforations de pellicule. */
+/* AniDeck : table lumineuse d'animateur. Papier, encre et bleu de crayon. */
 :root {
   --bg: #14130f; --panel: #1f1d18; --panel2: #2b2821; --line: #3a362d; --text: #f3eee2; --muted: #a9a28f;
   --blue: #5aa9e6; --on-blue: #0d1a24;
@@ -43,15 +43,35 @@ input { background: var(--panel); border: 1px solid var(--line); border-radius: 
 .loader { width: 34px; height: 34px; margin: 40px auto; border: 3px solid var(--line); border-top-color: var(--blue); border-radius: 50%; animation: spin 1s linear infinite; }
 @keyframes spin { to { transform: rotate(1turn); } }
 
-/* Paquets : un morceau de pellicule */
+/* Boosters : un sachet brillant, soudé en haut et en bas. Tailles en cqw : le sachet garde ses proportions partout */
 .packs { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 22px; margin-bottom: 24px; }
-.pack { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 18px; display: flex; flex-direction: column; }
+.pack { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 24px 18px 18px; display: flex; flex-direction: column; }
 .pack p { color: var(--muted); line-height: 1.6; flex: 1; } .pack p b { color: var(--text); } .pack .btn { text-align: center; }
-.film { --c: var(--t3); height: 230px; border-radius: 4px; display: grid; place-items: center; position: relative; overflow: hidden; background: #0c0b09; }
-.film::before { content: ''; position: absolute; inset: 22px 0; background: radial-gradient(circle at 30% 20%, color-mix(in srgb, var(--c) 85%, #fff), var(--c) 45%, color-mix(in srgb, var(--c) 45%, #000)); }
-.film::after { content: ''; position: absolute; inset: 0; background: repeating-linear-gradient(90deg, transparent 0 8px, #f3eee2 8px 20px, transparent 20px 28px) 0 6px / auto 10px repeat-x, repeating-linear-gradient(90deg, transparent 0 8px, #f3eee2 8px 20px, transparent 20px 28px) 0 calc(100% - 6px) / auto 10px repeat-x; opacity: .85; }
-.film span { position: relative; z-index: 1; font: 800 30px/1.1 "Segoe UI Variable Display", "Segoe UI", sans-serif; color: #14130f; text-align: center; padding: 0 16px; }
-.k-daily .film { --c: #e2ab3c; } .k-mix .film { --c: #ef6a5a; }
+.b-open { width: 210px; margin: 0 auto 4px; transition: transform .2s; } .b-open:hover:not(:disabled) { transform: translateY(-6px) rotate(-1.5deg); } .b-open:disabled { filter: saturate(.35) brightness(.7); }
+.booster { --a: #ff6b5e; --b: #b0123f; display: block; position: relative; width: 100%; aspect-ratio: 5/8; container-type: inline-size; color: #fff; text-align: center; filter: drop-shadow(0 8px 14px rgba(0, 0, 0, .45)); }
+.k-daily { --a: #ffc24d; --b: #b35a08; } .k-mix { --a: #9a7bff; --b: #2c2f9c; } .k-album { --a: #4a4d57; --b: #15161b; }
+.b-top, .b-body { position: absolute; left: 0; right: 0; overflow: hidden; background: linear-gradient(160deg, var(--a), var(--b)) 0 0 / 100cqw 160cqw; }
+.b-top { top: 0; height: 14cqw; z-index: 1; -webkit-mask: conic-gradient(from 135deg at top, #0000, #000 1deg 89deg, #0000 90deg) 50% 0 / 5cqw 100%; mask: conic-gradient(from 135deg at top, #0000, #000 1deg 89deg, #0000 90deg) 50% 0 / 5cqw 100%; }
+.b-body { top: 13.8cqw; bottom: 0; background-position: 0 -13.8cqw; -webkit-mask: conic-gradient(from -45deg at bottom, #0000, #000 1deg 89deg, #0000 90deg) 50% 100% / 5cqw 100%; mask: conic-gradient(from -45deg at bottom, #0000, #000 1deg 89deg, #0000 90deg) 50% 100% / 5cqw 100%; }
+/* Soudures : fines rainures */
+.b-top::after, .b-body::before { content: ''; position: absolute; left: 0; right: 0; height: 12cqw; z-index: 2; background: repeating-linear-gradient(rgba(255, 255, 255, .28) 0 .8cqw, rgba(0, 0, 0, .2) .8cqw 2cqw); }
+.b-top::after { top: 0; } .b-body::before { bottom: 0; }
+/* Reflets du plastique */
+.b-body::after, .b-top::before { content: ''; position: absolute; inset: 0; z-index: 3; background: linear-gradient(97deg, rgba(0, 0, 0, .35), rgba(255, 255, 255, .3) 7%, transparent 17% 52%, rgba(255, 255, 255, .22) 63%, transparent 72% 86%, rgba(255, 255, 255, .16) 93%, rgba(0, 0, 0, .35)); }
+.b-art { position: absolute; inset: 0 0 12cqw; background: radial-gradient(circle at 50% 46%, rgba(255, 255, 255, .34), transparent 58%), repeating-conic-gradient(from 0deg at 50% 46%, rgba(255, 255, 255, .1) 0 9deg, transparent 9deg 18deg); }
+.k-album .b-art { background: center/cover; }
+.k-album .b-art::after { content: ''; position: absolute; inset: 0; background: linear-gradient(rgba(12, 11, 9, .6), transparent 24% 52%, rgba(12, 11, 9, .92) 84%); }
+.b-brand { position: absolute; top: 5cqw; left: 0; right: 0; font-size: 12cqw; line-height: 1.2; text-shadow: 0 1px 3px rgba(0, 0, 0, .35); }
+.booster svg { position: absolute; left: 11cqw; top: 24cqw; width: 78cqw; filter: drop-shadow(0 1.5cqw 2cqw rgba(0, 0, 0, .25)); } .booster .ink { fill: var(--b); }
+.b-name { position: absolute; left: 7cqw; right: 7cqw; bottom: 24.5cqw; padding-bottom: 2.5cqw; font: 800 11.5cqw/1.12 "Segoe UI Variable Display", "Segoe UI", sans-serif; text-shadow: 0 1px 4px rgba(0, 0, 0, .45); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
+.k-album .b-name { font-size: 9cqw; }
+.b-count { position: absolute; left: 0; right: 0; bottom: 16.5cqw; font-size: 6.4cqw; font-weight: 600; opacity: .92; }
+.album-head { display: flex; gap: 26px; align-items: center; margin-top: 16px; margin-bottom: 24px; } .album-head .booster { width: 150px; flex: none; } .album-head .tools { margin: 0; }
+/* Ouverture : le haut s'arrache, le sachet tombe */
+.tear { width: min(270px, 40vh); animation: deal .35s backwards; } .tear:hover:not(.torn) { animation: wiggle .5s; }
+.tear .b-top, .tear .b-body { transition: transform .55s ease-in, opacity .55s ease-in; }
+.torn .b-top { transform: translate(45%, -90%) rotate(24deg); opacity: 0; transition-timing-function: ease-out; } .torn .b-body { transform: translateY(45%); opacity: 0; transition-delay: .12s; }
+@keyframes wiggle { 25% { transform: rotate(-2deg); } 75% { transform: rotate(2deg); } }
 
 /* Cartes : la finition suit l'étape de fabrication */
 .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 16px; } .grid.small { grid-template-columns: repeat(auto-fill, minmax(108px, 1fr)); gap: 10px; }
@@ -90,7 +110,7 @@ button.card:hover:not(:disabled) { transform: translateY(-3px); } .card { transi
 .reveal { display: flex; flex-wrap: wrap; justify-content: center; gap: 20px; }
 .flip { position: relative; width: min(200px, 17vw); aspect-ratio: 5/7; transform-style: preserve-3d; transition: transform .5s; cursor: pointer; animation: deal .4s calc(var(--i) * 70ms) backwards; }
 .flip.up { transform: rotateY(180deg); } .flip > div { position: absolute; inset: 0; backface-visibility: hidden; } .front { transform: rotateY(180deg); }
-.back { border-radius: 8px; border: 3px solid #f3eee2; background: repeating-linear-gradient(45deg, #2b2821 0 10px, #1f1d18 10px 20px); }
+.back { border-radius: 8px; border: 3px solid #fff; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-50 -60 100 120'%3E%3Cpath d='M0-50Q9-9 42 0Q9 9 0 50Q-9 9-42 0Q-9-9 0-50Z' fill='%23fff'/%3E%3C/svg%3E") center/46% no-repeat, linear-gradient(150deg, #ff6b5e, #b0123f); }
 .flip:not(.up):hover .back { border-color: #5aa9e6; }
 .flip.up.t4 .front { filter: drop-shadow(0 0 16px #e2ab3c); } .flip.up.t5 .front { filter: drop-shadow(0 0 24px #ef6a5a); }
 @keyframes deal { from { opacity: 0; translate: 0 60px; } }

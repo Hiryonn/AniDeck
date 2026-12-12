@@ -3,8 +3,8 @@
   "author": "Ednid Factory",
   "executable": "AniDeck.exe",
   "achievements": [
-    { "id": "premier-paquet", "name": "Premier paquet", "description": "Ouvrir son premier paquet.", "tier": "bronze" },
-    { "id": "cent-paquets", "name": "Déballage en série", "description": "Ouvrir 100 paquets.", "tier": "argent" },
+    { "id": "premier-paquet", "name": "Premier booster", "description": "Ouvrir son premier booster.", "tier": "bronze" },
+    { "id": "cent-paquets", "name": "Déballage en série", "description": "Ouvrir 100 boosters.", "tier": "argent" },
     { "id": "cinquante-persos", "name": "Petit casting", "description": "Avoir 50 personnages différents.", "tier": "bronze" },
     { "id": "deux-cents-persos", "name": "Grand casting", "description": "Avoir 200 personnages différents.", "tier": "argent" },
     { "id": "cinq-cents-persos", "name": "Superproduction", "description": "Avoir 500 personnages différents.", "tier": "or" },
