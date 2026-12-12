@@ -36,10 +36,7 @@ app.whenReady().then(async () => {
     while (!win) await sleep(100);
     win.setSize(1320, 860);
     await until('!!S');
-    const t0 = Date.now();
-    await until('S.ready || !!S.pool.error'); console.log('jouable après', Math.round((Date.now() - t0) / 1000), 's');
-    await until('!S.pool.busy', 400); console.log('complet après', Math.round((Date.now() - t0) / 1000), 's');
-    console.log(await js(`JSON.stringify({ erreur: S.pool.error, persos: S.total, albums: S.albums.length })`));
+    console.log(await js(`JSON.stringify({ persos: S.total, albums: S.albums.length })`));
     await shot('1-paquets');
     await js(`document.querySelector('[data-open="daily"]').click()`);
     await until(`document.querySelectorAll('.flip').length === 5`, 10);
@@ -54,6 +51,7 @@ app.whenReady().then(async () => {
     await js(`document.querySelector('[data-album-open]').click()`); await shot('6-album');
     await js(`go('albums'); V.aq = 'sazae'; render(); findAnimes()`); await until(`!!document.querySelector('[data-add]')`, 60); await shot('5b-recherche');
     console.log('ajout :', await js(`(async () => { const n = S.total; document.querySelector('[data-add]').click(); for (let i = 0; i < 60 && S.total === n; i++) await new Promise(r => setTimeout(r, 500)); return n + ' -> ' + S.total; })()`));
+    await js(`go('albums', { album: S.albums.find(a => a.title === 'Gundam').id })`); await shot('6b-gundam');
     await js(`go('trades')`); await shot('7-echanges');
     await js(`go('rules')`); await shot('8-regles');
     console.log('succès :', fs.readFileSync(path.join(OUT, 'launcher', 'succes.json'), 'utf8'));

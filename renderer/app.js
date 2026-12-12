@@ -48,10 +48,6 @@ function cardHtml(c, { count = 0, locked = false, attr = '', badge = '' } = {}) 
 function go(v, extra = {}) { Object.assign(V, { view: v, album: null }, extra); $('#view').scrollTop = 0; render(); }
 function render() {
   document.querySelectorAll('nav [data-go]').forEach(b => b.classList.toggle('on', b.dataset.go === V.view));
-  if (!S.ready && V.view !== 'rules') {
-    $('#view').innerHTML = `<div class="empty"><h1>${S.pool.error ? 'Impossible de charger les personnages' : 'Le casting arrive…'}</h1><p>${S.pool.error ? esc(S.pool.error) : 'AniDeck prépare les personnages. Tu pourras jouer dans quelques secondes.'}</p>${S.pool.error ? '<button class="btn main" data-refresh>Réessayer</button>' : '<div class="loader"></div>'}</div>`;
-    return;
-  }
   ({ packs: viewPacks, cards: viewCards, albums: V.album ? viewAlbum : viewAlbums, trades: viewTrades, rules: viewRules })[V.view]();
 }
 
@@ -59,11 +55,10 @@ function packHtml(kind, title, sub, button, { disabled = false, cover = '', albu
   return `<div class="pack k-${kind}"><div class="film" style="${bg(cover)}"><span>${esc(title)}</span></div>
     <p>${sub}</p><button class="btn main" data-open="${kind}" data-album="${album}" ${disabled ? 'disabled' : ''}>${button}</button></div>`;
 }
-const loadingText = () => (S.pool.busy && S.pool.total > 50 ? ` D'autres arrivent : ${num(S.pool.done)} animés chargés sur ${num(S.pool.total)}.` : '');
 function viewPacks() {
   const c = S.charges, R = S.rules;
   const left = R.pity - S.save.pity;
-  $('#view').innerHTML = `<h1>Paquets</h1><p class="sub">${R.packSize} personnages par paquet. ${plural(S.save.cards.length, 'personnage')} sur ${num(S.total)} dans ta collection.${loadingText()}</p>
+  $('#view').innerHTML = `<h1>Paquets</h1><p class="sub">${R.packSize} personnages par paquet. ${plural(S.save.cards.length, 'personnage')} sur ${num(S.total)} dans ta collection.</p>
     <div class="packs">
       ${packHtml('free', 'Casting', `<b>${c.n} / ${R.maxCharges}</b> paquets gratuits<br><span id="next"></span>`, 'Ouvrir', { disabled: !c.n })}
       ${packHtml('daily', S.daily.genre ? genre(S.daily.genre) : 'Surprise', `Paquet du jour, gratuit.<br>Une carte ${esc(tierName(R.dailyMinTier))} ou mieux est garantie.`, S.daily.done ? 'Déjà ouvert, reviens demain' : 'Ouvrir', { disabled: S.daily.done })}
@@ -194,7 +189,6 @@ function viewRules() {
     <h2>Les paquets</h2><p>Un paquet gratuit revient toutes les ${R.rechargeMs / 3600000} heures, jusqu'à ${R.maxCharges} en réserve. Le paquet du jour change de genre chaque jour.</p>
     <h2>Les éclats</h2><p>Ils se gagnent seulement en jouant, en recyclant des doublons. Il n'y a rien à acheter avec de l'argent.</p>
     <h2>Les personnages</h2><p>Le jeu contient une sélection de plus de 1 000 animés. Pour tous les autres, cherche l'animé dans <a data-go="albums">Albums</a> et ajoute-le. Ses personnages rejoignent alors tes paquets.</p>
-    <p class="sub">${S.pool.busy ? 'Mise à jour des personnages en cours…' : '<button class="btn" data-refresh>Mettre à jour les personnages</button>'}</p>
     <p class="sub">AniDeck ${esc(S.version)}. Images et fiches : AniList (API publique, usage non commercial). AniDeck n'est lié ni à AniList, ni aux auteurs des œuvres.</p></div>`;
 }
 
@@ -230,7 +224,7 @@ async function openSheet(id) {
   if (!r.ok) { $('#sheetBody').innerHTML = `<p>${esc(r.error)}</p>`; return; }
   const d = r.data;
   $('#native').textContent = d.native ? d.native + ' · ' : '';
-  $('#sheetBody').innerHTML = `<dl>${d.facts.map(([k, x]) => `<dt>${esc(k)}</dt><dd>${esc(x)}</dd>`).join('')}</dl><p class="bio">${esc(d.text || 'Pas de biographie pour ce personnage.')}</p>${d.translated ? '<p class="sub">Traduit automatiquement.</p>' : ''}`;
+  $('#sheetBody').innerHTML = `<dl>${[...(d.series.length ? [[d.series.length > 1 ? 'Séries' : 'Série', d.series.join('\n')]] : []), ...d.facts.filter(([k]) => !d.series.length || k !== 'Apparaît dans')].map(([k, x]) => `<dt>${esc(k)}</dt><dd>${esc(x)}</dd>`).join('')}</dl><p class="bio">${esc(d.text || 'Pas de biographie pour ce personnage.')}</p>${d.translated ? '<p class="sub">Traduit automatiquement.</p>' : ''}`;
 }
 const closeOverlay = () => { $('#overlay').className = 'overlay hidden'; $('#overlay').innerHTML = ''; };
 
@@ -270,7 +264,6 @@ document.addEventListener('click', async ev => {
     return go('albums');
   }
   if (d.albumOpen) return go('albums', { album: +d.albumOpen });
-  if (d.refresh !== undefined) { api.refreshPool(); return; }
   if (d.recycle !== undefined) {
     const r = await run(api.recycle(d.recycle ? [+d.recycle] : null));
     if (!r) return;

@@ -92,6 +92,24 @@ test("cartes venues d'un ami : nettoyées", () => {
   const [c] = G.cleanCards([{ id: '5"><b>', name: 'x' }, null, { id: '7', name: 'Z', image: 'javascript:1', n: '2', extra: 1 }]);
   assert.deepStrictEqual(c, { id: 7, name: 'Z', image: '', album: null, albumTitle: '', role: '', tier: 1, n: 2 });
 });
+test('albums : groupes faits à la main', () => {
+  const m = (id, year, relations, ids) => ({ id, year, relations, characters: ids.map(i => ({ id: i })) });
+  const groups = [{ ids: [10, 11] }, { ids: [20] }];
+  // 20 lié à 10 par AniList et même casting : reste à part ; 30, absent des groupes, suit la série à laquelle il est lié
+  const a = G.groupAlbums([m(10, 1979, [20], [1, 2, 3]), m(11, 1985, [], [9]), m(20, 1995, [10], [1, 2, 3]), m(30, 1996, [20], [5])], groups);
+  assert.deepStrictEqual([10, 11, 20, 30].map(i => a.get(i)), [10, 10, 20, 20]);
+});
+test('personnages : une seule carte, avec ses séries', () => {
+  const P = require('../src/pool');
+  const all = P.assemble(P.BASE);
+  assert.strictEqual(new Set(all.chars.map(c => c.id)).size, all.chars.length);
+  const by = id => all.chars.find(c => c.id === id);
+  const album = id => all.albums.find(a => a.id === by(id).album);
+  assert.strictEqual(album(1335).name, 'Gundam');
+  assert.strictEqual(album(9465).id, album(1335).id); // Banagher avec Amuro
+  assert.notStrictEqual(album(99).id, album(1335).id); // Heero dans Gundam Wing
+  assert.ok(by(1335).series.length > 3);
+});
 test('albums : saisons regroupées sous la première', () => {
   const c = ids => ids.map(id => ({ id }));
   const g = G.groupAlbums([{ id: 20, year: 2015, relations: [10], characters: c([1]) }, { id: 10, year: 2013, characters: c([1]) }, { id: 30, year: 2020, characters: c([7, 8, 9]) }, { id: 40, year: 2018, characters: c([7, 8, 9]) }, { id: 50, year: 2000, characters: c([1, 7]) }]);

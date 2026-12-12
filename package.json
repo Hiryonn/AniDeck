@@ -27,6 +27,7 @@
       "preload.js",
       "src/**",
       "renderer/**",
+      "ressources/**",
       "assets/icon.png"
     ],
     "win": {

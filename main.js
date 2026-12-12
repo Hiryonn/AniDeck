@@ -17,10 +17,10 @@ const frtitles = require('./src/frtitles');
 let win = null, ednid = null, DATA_DIR = '';
 let account = null;
 let pool = null; // { medias, albums, chars }
+let added = {}; // animés ajoutés par la recherche, gardés sur ce PC : id -> animé
 let byId = new Map(), byAlbum = new Map();
 let save = G.emptySave();
 let texts = {}; // traductions et titres français gardés sur le PC
-let poolState = { busy: false, error: '' };
 let pulled = false; // collection en ligne lue : avant ça, ne jamais l'écraser
 let onlineState = 'no-account'; // ok | no-account | missing-table | network | expired | error
 
@@ -45,7 +45,7 @@ function stampTiers() { for (const c of Object.values(save.cards)) c.tier = tier
 function commit() {
   save.updatedAt = Date.now();
   stampTiers();
-  const fresh = pool ? succes.update(save, tierOf, albumCounts()) : [];
+  const fresh = succes.update(save, tierOf, albumCounts());
   writeJson(saveName(save.userId), save);
   succes.mirror(succes.launcherDir(), save.unlocked);
   if (fresh.length) send('succes', fresh.map(a => a.name));
@@ -69,52 +69,37 @@ function setPool(p) {
   byAlbum = new Map();
   for (const c of p.chars) { if (!byAlbum.has(c.album)) byAlbum.set(c.album, []); byAlbum.get(c.album).push(c); }
 }
-const titleOf = a => (texts['w2' + a.id] || {}).fr || a.title.english || a.title.romaji;
-function applyPool(p) {
-  stampTiers(); // avant de changer de liste : les cartes d'un animé qui en sort gardent leur rareté
-  setPool(p);
-  writeJson('personnages.json', p);
-  writeJson(saveName(save.userId), save);
+const titleOf = a => a.name || a.fr || (texts['w2' + a.id] || {}).fr || a.title.english || a.title.romaji;
+function rebuild() {
+  stampTiers(); // les cartes d'un animé qui sort de la liste gardent leur rareté
+  setPool(pools.assemble([...pools.BASE, ...save.animes.filter(id => !pools.inBase(id)).map(id => added[id]).filter(Boolean)]));
 }
-// Titres français en arrière-plan : le jeu n'attend pas
-let titles = Promise.resolve();
-const lookupTitles = () => (titles = titles.then(async () => {
-  const r = await frtitles.lookup(texts, pool.albums);
-  if (r.added) { writeJson('textes.json', texts); send('state', state()); }
-}).catch(() => {}));
-
-// Charge les animés par paquets de 50 : on peut jouer dès le premier, le reste arrive ensuite
-async function refreshPool(force) {
-  if (poolState.busy) return;
-  const want = [...new Set([...pools.BASE, ...save.animes])];
-  let p = pool || pools.empty();
-  const extra = p.medias.map(m => m.id).filter(id => !want.includes(id)); // ajoutés par un autre compte de ce PC
-  if (extra.length) { p = pools.without(p, extra); applyPool(p); }
-  const ids = pools.todo(p, want, force ? 86400 * 1000 : undefined);
-  if (!ids.length) { if (extra.length) send('state', state()); return; }
-  const total = ids.length;
-  poolState = { busy: true, error: '', done: 0, total };
-  send('state', state());
+// Animés ajoutés depuis un autre PC : demandés une seule fois
+const gone = new Set();
+let fetching = false;
+async function fetchAdded() {
+  const ids = save.animes.filter(id => !added[id] && !pools.inBase(id) && !gone.has(id));
+  if (fetching || !ids.length) return;
+  fetching = true;
   try {
-    for (let i = 0; i < total; i += 50) {
-      const part = ids.slice(i, i + 50);
-      const got = await pools.fetchMedias(part);
-      p = pools.withMedias(pool || p, got);
-      for (const id of part) if (!got.some(m => m.id === id)) p.none = { ...p.none, [id]: Date.now() };
-      if (p.chars.length >= G.RULES.packSize) { applyPool(p); lookupTitles(); }
-      poolState = { ...poolState, done: Math.min(total, i + 50) };
-      send('state', state());
-    }
-    poolState = { busy: false, error: pool ? '' : 'Pas assez de personnages pour jouer.' };
-  } catch (e) { poolState = { busy: false, error: e.message }; }
-  send('state', state());
+    const got = await pools.fetchMedias(ids);
+    ids.filter(id => !got.some(m => m.id === id)).forEach(id => gone.add(id));
+    await keep(got);
+    rebuild();
+    send('state', state());
+  } catch { /* hors ligne : nouvel essai dans une minute */ } finally { fetching = false; }
+}
+async function keep(medias) {
+  if (!medias.length) return;
+  const r = await frtitles.lookup(texts, medias).catch(() => ({}));
+  if (r.added) writeJson('textes.json', texts);
+  for (const m of medias) added[m.id] = m;
+  writeJson('ajouts.json', added);
 }
 
 /* ---------------------------- Tous les animés (recherche) ---------------------------- */
 const albumWith = id => pool.albums.find(a => a.ids.includes(id));
-const ready = () => { if (!pool) throw new Error('Les personnages ne sont pas encore chargés.'); };
 async function searchAnimes(q) {
-  ready();
   q = String(q || '').trim().slice(0, 100);
   if (q.length < 2) throw new Error('Écris au moins 2 lettres.');
   const rows = await anilist.search(q);
@@ -122,27 +107,27 @@ async function searchAnimes(q) {
   return rows.map(m => ({ id: m.id, title: titleOf(m), year: m.year, format: m.format, cover: m.cover, album: (albumWith(m.id) || {}).id || null }));
 }
 async function addAnime(id) {
-  ready();
   id = Math.trunc(+id);
   if (!albumWith(id)) {
     if (save.animes.length >= pools.MAX_ADDED) throw new Error(`Tu as déjà ajouté ${pools.MAX_ADDED} animés, c'est le maximum.`);
-    const got = await pools.fetchMedias([id]);
-    if (!got.length) throw new Error("Cet animé n'a pas encore de personnages avec une image.");
-    applyPool(pools.withMedias(pool, got));
-    lookupTitles();
+    if (!added[id]) {
+      const got = await pools.fetchMedias([id]);
+      if (!got.length) throw new Error("Cet animé n'a pas encore de personnages avec une image.");
+      await keep(got);
+    }
     if (!save.animes.includes(id)) save.animes.push(id);
+    rebuild();
     commit();
   }
   return { album: albumWith(id).id, state: state() };
 }
 // Seulement un animé ajouté par le joueur, et dont il n'a encore aucune carte
-const removable = a => a.ids.every(id => save.animes.includes(id) && !pools.BASE.includes(id)) && !ownedIn(a.id);
+const removable = a => a.ids.every(id => save.animes.includes(id) && !pools.inBase(id)) && !ownedIn(a.id);
 async function removeAlbum(albumId) {
-  ready();
   const a = pool.albums.find(x => x.id === +albumId);
   if (!a || !removable(a)) throw new Error('Cet album ne peut pas être retiré.');
   save.animes = save.animes.filter(id => !a.ids.includes(id));
-  applyPool(pools.without(pool, a.ids));
+  rebuild();
   commit();
   return { state: state() };
 }
@@ -158,7 +143,6 @@ const genreChars = g => { const ids = new Set(pool.albums.filter(a => a.genres.i
 const albumChars = id => byAlbum.get(id) || [];
 
 function openPack(kind, albumId) {
-  if (!pool) throw new Error('Les personnages ne sont pas encore chargés.');
   const R = G.RULES;
   let chars = pool.chars, minLast = R.lastMinTier, price = 0;
   save.charges = G.charges(save.charges);
@@ -184,7 +168,7 @@ function openPack(kind, albumId) {
   const cards = G.draw(chars, rng, { minLast, sure });
   save.pity = cards.some(c => c.tier === 5) ? 0 : save.pity + 1;
   save.opened++;
-  const out = cards.map(c => ({ ...c, isNew: G.addCard(save, withAlbum(c)) }));
+  const out = cards.map(({ series, ...c }) => ({ ...c, isNew: G.addCard(save, withAlbum(c)) }));
   commit();
   ednidLink.addStat('anideck_opened', 1).catch(() => {});
   return { cards: out, state: state() };
@@ -217,8 +201,10 @@ async function doSync() {
     pulled = false;
     if (save.userId) save = loadSave(null);
   }
+  rebuild();
   if (uid && onlineState === 'ok') await syncTrades();
   send('state', state());
+  fetchAdded();
 }
 
 let tradeRows = [];
@@ -284,22 +270,27 @@ async function answerTrade(id, answer) {
 /* -------------------------------------- IPC -------------------------------------- */
 function state() {
   const c = G.charges(save.charges);
-  const daily = pool ? G.dailyGenre(G.dayKey(), bigGenres()) : null;
+  const daily = G.dailyGenre(G.dayKey(), bigGenres());
   return {
-    version: app.getVersion(), tiers: G.TIERS, rules: G.RULES, pool: poolState, ready: !!pool, online: onlineState, signedIn: !!save.userId,
-    total: pool ? pool.chars.length : 0,
-    albums: pool ? pool.albums.map(a => { const l = albumChars(a.id); return { id: a.id, title: titleOf(a), cover: a.cover, year: a.year, genres: a.genres, size: l.length, have: ownedIn(a.id), removable: removable(a), price: l.length >= G.RULES.packSize ? G.albumPrice(l) : 0 }; }) : [],
+    version: app.getVersion(), tiers: G.TIERS, rules: G.RULES, online: onlineState, signedIn: !!save.userId,
+    total: pool.chars.length,
+    albums: pool.albums.map(a => { const l = albumChars(a.id); return { id: a.id, title: titleOf(a), cover: a.cover, year: a.year, genres: a.genres, size: l.length, have: ownedIn(a.id), removable: removable(a), price: l.length >= G.RULES.packSize ? G.albumPrice(l) : 0 }; }),
     save: { cards: Object.values(save.cards).map(x => ({ ...x, tier: tierOf(x.id) })), shards: save.shards, opened: save.opened, pity: save.pity },
     charges: { n: c.n, next: c.n >= G.RULES.maxCharges ? null : c.at + G.RULES.rechargeMs },
     daily: { genre: daily, done: save.daily === G.dayKey() },
   };
 }
+// Fiches déjà ouvertes : gardées sur le PC, rien n'est redemandé à AniList
+let sheets = {};
 const GENDER = { Male: 'Masculin', Female: 'Féminin', 'Non-binary': 'Non binaire' };
 async function sheet(id) {
   if (!save.cards[id]) throw new Error("Obtiens d'abord cette carte pour lire sa fiche.");
+  const known = byId.get(+id);
+  const series = known ? known.series.map(x => titleOf(pool.medias.get(x))) : [];
+  if (sheets[id]) return { ...sheets[id], series };
   const c = await anilist.character(+id);
   const en = anilist.cleanDescription(c.description);
-  let text = en, translated = false;
+  let text = en, translated = !en;
   try {
     const r = await translate.toFrench(texts, 'c' + id, en);
     if (r.fr) { text = r.fr; translated = true; }
@@ -309,7 +300,7 @@ async function sheet(id) {
   const animes = ((c.media && c.media.edges) || []).map(e => ({ id: e.node.id, title: e.node.title }));
   await frtitles.lookup(texts, animes).then(r => r.added && writeJson('textes.json', texts)).catch(() => {});
   const voice = ((c.media && c.media.edges) || []).flatMap(e => e.voiceActors || [])[0];
-  return {
+  const out = {
     native: c.name.native || '', text, translated,
     facts: [
       ['Âge', c.age], ['Genre', GENDER[c.gender] || c.gender], ['Groupe sanguin', c.bloodType],
@@ -317,6 +308,8 @@ async function sheet(id) {
       ['Voix japonaise', voice && voice.name.full], ['Apparaît dans', [...new Set(animes.map(titleOf))].join('\n')],
     ].filter(f => f[1]),
   };
+  if (translated) { sheets[id] = out; writeJson('fiches.json', sheets); } // pas traduit : on réessaiera
+  return { ...out, series };
 }
 
 function registerIpc() {
@@ -324,13 +317,12 @@ function registerIpc() {
     try { return { ok: true, data: await fn(...a) }; } catch (e) { return { ok: false, error: e.message }; }
   });
   handle('state', () => state());
-  handle('pool:refresh', () => refreshPool(true));
   handle('pack:open', openPack);
   handle('cards:recycle', ids => { const gain = G.recycle(save, tierOf, ids ? ids.map(Number) : null); if (gain) commit(); return { gain, state: state() }; });
   handle('cards:sheet', sheet);
   handle('friends', async () => must(await cloud.friends(account)).rows);
   handle('friends:cards', async id => { const r = must(await cloud.friendCards(account, id)); return { plays: r.plays, cards: r.cards.map(c => ({ ...c, tier: (byId.get(c.id) || c).tier })) }; });
-  handle('album', id => albumChars(+id));
+  handle('album', id => albumChars(+id).map(({ series, ...c }) => c));
   handle('animes:search', searchAnimes);
   handle('animes:add', addAnime);
   handle('animes:remove', removeAlbum);
@@ -363,20 +355,21 @@ app.whenReady().then(() => {
   DATA_DIR = path.join(app.getPath('userData'), 'data');
   fs.mkdirSync(DATA_DIR, { recursive: true });
   texts = readJson('textes.json', {});
-  const p = readJson('personnages.json', null);
-  if (p && p.chars && p.chars.length && p.v === pools.VERSION && Array.isArray(p.medias)) setPool(p);
+  sheets = readJson('fiches.json', {});
+  added = readJson('ajouts.json', {});
   save = loadSave(null);
+  rebuild();
   registerIpc();
   ednid = ednidLink.bindElectron({ ipcMain, getWindow: () => win, nativeImage });
   createWindow();
   win.webContents.once('did-finish-load', async () => {
     await syncAccount().catch(() => {});
-    await refreshPool(false);
+    await fetchAdded();
   });
   setInterval(() => {
     if (pulled) syncTrades().catch(() => {});
     else if (save.userId && onlineState !== 'missing-table') syncAccount().catch(() => {});
-    refreshPool(false); // ne fait rien quand la liste est complète et récente
+    fetchAdded();
   }, 60 * 1000);
 });
 

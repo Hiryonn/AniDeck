@@ -1,5 +1,6 @@
 // Règles d'AniDeck : raretés, tirages, éclats. Logique pure, testée par test/run.js.
 'use strict';
+const GROUPS = require('./albums');
 
 // odds : chances en % pour chaque carte ; value : éclats gagnés en recyclant un doublon.
 const TIERS = [
@@ -31,7 +32,7 @@ const ROLE_ORDER = { MAIN: 0, SUPPORTING: 1, BACKGROUND: 2 };
 // Héros choisis à la main (identifiants AniList) : tous « Mythique », même à plusieurs dans un album et
 // même si AniList les classe secondaires. Sans héros ici : les personnages principaux s'ils sont 4 au plus
 // (un petit groupe de même importance), sinon le premier
-// de chaque série de l'album (un héros par Gundam). Si tu ajoutes une série, mets-y tous ses héros.
+// de chaque série de l'album (un héros par Pokémon). Si tu ajoutes une série, mets-y tous ses héros.
 const HEROES = new Set([
   13701, 13700, 13917, // Toaru : Mikoto Misaka, Touma Kamijou, Accelerator
   17, 13, // NARUTO : Naruto Uzumaki, Sasuke Uchiha
@@ -84,6 +85,14 @@ const HEROES = new Set([
   70733, 70735, // Hataraku Maou : Satan Jacob, Emilia Justina
   10010, 497, // Fate/Zero : Kiritsugu Emiya, Artoria Pendragon
   81853, 82037, // Death Parade : Decim, Kurokami no Onna
+  1335, 1336, 1341, 7904, 14340, 9133, 151311, 9465, 144816, 40465, 90199, 90200, // Gundam UC : Amuro, Char, Kamille, Judau, Seabook, Üso, Kou, Banagher, Jona, Hathaway, Io, Daryl
+  99, 103, 105, 108, 110, // Gundam Wing : Heero, Duo, Trowa, Quatre, Wufei
+  7210, 3602, // Gundam X : Garrod, Tiffa
+  113, 114, 117, // Gundam SEED : Kira, Athrun, Shinn
+  4234, 4235, 4236, 4237, // Gundam 00 : Setsuna, Lockon, Allelujah, Tieria
+  88121, 88120, 142211, // Gundam Build Fighters : Sei, Reiji, Sekai
+  177805, 148843, // Gundam Build Divers : Riku, Hiroto
+  89233, 89235, // Gundam Iron-Blooded Orphans : Mikazuki, Orga
 ]);
 const MAX_HEROES = 4, MAX_GOLD = 5, COLOR = 3, INK = 5;
 /**
@@ -233,16 +242,24 @@ function settle(save, trades, uid) {
  * du plus petit casting (un épisode croisé comme Isekai Quartet ne doit pas réunir des séries différentes).
  * medias : [{ id, year, relations: [id], characters: [{ id }] }] -> Map id -> id de l'album
  */
-function groupAlbums(medias) {
+function groupAlbums(medias, groups = GROUPS) {
   const parent = new Map(medias.map(m => [m.id, m.id]));
   const find = x => { while (parent.get(x) !== x) x = parent.get(x); return x; };
   const year = new Map(medias.map(m => [m.id, m.year || 9999]));
+  const tag = new Map(); // racine -> groupe fait à la main
   const union = (a, b) => {
     a = find(a); b = find(b);
-    if (a === b) return;
+    if (a === b || (tag.has(a) && tag.has(b) && tag.get(a) !== tag.get(b))) return;
     const first = year.get(a) - year.get(b) || a - b;
-    if (first <= 0) parent.set(b, a); else parent.set(a, b);
+    const [keep, gone] = first <= 0 ? [a, b] : [b, a];
+    parent.set(gone, keep);
+    if (tag.has(gone)) tag.set(keep, tag.get(gone));
   };
+  groups.forEach((g, n) => {
+    const ids = g.ids.filter(id => parent.has(id));
+    ids.forEach(id => tag.set(id, n));
+    ids.slice(1).forEach(id => union(ids[0], id));
+  });
   const size = new Map(medias.map(m => [m.id, (m.characters || []).length]));
   const byChar = new Map();
   const shared = new Map();

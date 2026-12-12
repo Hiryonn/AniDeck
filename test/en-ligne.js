@@ -17,10 +17,8 @@ process.env.EDNID_DATA_DIR = path.join(OUT, 'launcher');
 
 const G = require('../src/cards');
 const { BASE } = require('../src/pool');
-BASE.splice(0, BASE.length, 1); // un seul animé de départ
 const chars = Array.from({ length: 100 }, (_, i) => ({ id: i + 1, name: 'P' + (i + 1), image: '', role: 'MAIN', album: 1, tier: (i % 5) + 1 }));
-fs.writeFileSync(path.join(DATA, 'personnages.json'), JSON.stringify({ v: require('../src/pool').VERSION, none: {}, albums: [{ id: 1, title: { romaji: 'A' }, genres: ['Action'], cover: '', ids: [1] }], chars, 
-  medias: [{ id: 1, at: Date.now(), title: { romaji: 'A' }, year: 2000, genres: ['Action'], cover: '', relations: [], characters: chars.map(({ id, name, image, role }) => ({ id, name, image, role })) }] }));
+BASE.splice(0, BASE.length, { id: 1, title: { romaji: 'A' }, year: 2000, genres: ['Action'], cover: '', relations: [], characters: chars.map(({ id, name, image, role }) => ({ id, name, image, role })) }); // un seul animé de départ
 const local = G.emptySave();
 for (const id of [1, 2, 3]) G.addCard(local, chars[id - 1]);
 local.updatedAt = 1000;
@@ -90,7 +88,7 @@ app.whenReady().then(async () => {
 
     // je propose : ma carte est mise de côté, puis l'ami accepte
     db.saves.ami = { cards: { 50: { ...G.cardInfo(chars[49]), n: 1 } } };
-    assert.strictEqual((await js(`api.friendCards('ami')`)).data.cards[0].tier, chars[49].tier);
+    assert.strictEqual((await js(`api.friendCards('ami')`)).data.cards[0].tier, 3);
     assert.ok((await js(`api.offer('ami', [1], [{ id: 50, name: 'P50' }])`)).ok);
     assert.deepStrictEqual(await mine(), { 2: 1, 3: 1 });
     db.trades[0].status = 'accepted';
