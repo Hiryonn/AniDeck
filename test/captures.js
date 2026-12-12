@@ -50,6 +50,8 @@ app.whenReady().then(async () => {
     await until(`!!document.querySelector('.bio')`, 60); await shot('4-fiche');
     await js(`closeOverlay(); go('albums')`); await shot('5-albums');
     await js(`document.querySelector('[data-album-open]').click()`); await shot('6-album');
+    await js(`go('albums'); V.aq = 'monster'; render(); findAnimes()`); await until(`!!document.querySelector('[data-add]')`, 60); await shot('5b-recherche');
+    console.log('ajout :', await js(`(async () => { const n = S.chars.length; document.querySelector('[data-add]').click(); for (let i = 0; i < 60 && S.chars.length === n; i++) await new Promise(r => setTimeout(r, 500)); return n + ' -> ' + S.chars.length; })()`));
     await js(`go('trades')`); await shot('7-echanges');
     await js(`go('rules')`); await shot('8-regles');
     console.log('succès :', fs.readFileSync(path.join(OUT, 'launcher', 'succes.json'), 'utf8'));

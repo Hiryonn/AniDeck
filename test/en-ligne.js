@@ -17,7 +17,8 @@ process.env.EDNID_DATA_DIR = path.join(OUT, 'launcher');
 
 const G = require('../src/cards');
 const chars = Array.from({ length: 100 }, (_, i) => ({ id: i + 1, name: 'P' + (i + 1), image: '', role: 'MAIN', album: 1, tier: (i % 5) + 1 }));
-fs.writeFileSync(path.join(DATA, 'personnages.json'), JSON.stringify({ v: require('../src/pool').VERSION, week: G.weekKey(), albums: [{ id: 1, title: { romaji: 'A' }, genres: ['Action'], cover: '' }], chars }));
+fs.writeFileSync(path.join(DATA, 'personnages.json'), JSON.stringify({ v: require('../src/pool').VERSION, week: G.weekKey(), albums: [{ id: 1, title: { romaji: 'A' }, genres: ['Action'], cover: '', ids: [1] }], chars, base: [1],
+  medias: [{ id: 1, title: { romaji: 'A' }, year: 2000, genres: ['Action'], cover: '', relations: [], characters: chars.map(({ id, name, image, role }) => ({ id, name, image, role })) }] }));
 const local = G.emptySave();
 for (const id of [1, 2, 3]) G.addCard(local, chars[id - 1]);
 local.updatedAt = 1000;
@@ -26,6 +27,11 @@ fs.writeFileSync(path.join(DATA, 'save-local.json'), JSON.stringify(local));
 const db = { saves: {}, trades: [], down: false, pushes: 0 };
 const reply = (status, data) => ({ ok: status < 300, status, text: async () => (data === undefined ? '' : JSON.stringify(data)), json: async () => data });
 async function fakeFetch(url, o = {}) {
+  if (url === 'https://graphql.anilist.co') {
+    const { query } = JSON.parse(o.body);
+    const m = { id: 900, title: { romaji: 'Rare' }, seasonYear: 1999, genres: ['Drama'], coverImage: {}, relations: { edges: [] }, characters: { edges: Array.from({ length: 6 }, (_, i) => ({ role: i ? 'SUPPORTING' : 'MAIN', node: { id: 9000 + i, name: { full: 'R' + i }, image: { large: 'https://s4.anilist.co/r.png' } } })) } };
+    return { ...reply(200, { data: { Page: { media: [m] } } }), headers: { get: () => null }, query };
+  }
   if (!url.startsWith('https://faux/')) throw new Error('hors ligne');
   if (db.down) throw new Error('coupé');
   const q = decodeURIComponent(url.split('/rest/v1/')[1]);
@@ -112,6 +118,25 @@ app.whenReady().then(async () => {
     await js('api.trades()');
     assert.ok(!(await js(`api.answer('x4', 'accepted')`)).ok);
     assert.strictEqual(db.trades[3].status, 'pending');
+
+    // carte d'un animé absent de ma liste : sa rareté est gardée
+    db.trades.push({ id: 'x5', from_user: 'ami', to_user: 'moi', give: [{ id: 5555, name: 'Ailleurs', tier: 4 }], want: [], status: 'pending', updated_at: new Date().toISOString() });
+    await js('api.trades()');
+    assert.ok((await js(`api.answer('x5', 'accepted')`)).ok);
+    assert.strictEqual((await js('api.state()')).data.save.cards.find(c => c.id === 5555).tier, 4);
+
+    // ajouter n'importe quel animé, le retrouver en ligne, puis le retirer
+    assert.strictEqual((await js(`api.searchAnimes('rare')`)).data[0].album, null);
+    const add = await js('api.addAnime(900)');
+    assert.ok(add.ok, add.error);
+    assert.strictEqual(add.data.state.albums.length, 2);
+    assert.strictEqual(add.data.state.chars.filter(c => c.album === 900).length, 6);
+    assert.strictEqual((await js(`api.searchAnimes('rare')`)).data[0].album, 900);
+    await sync();
+    await sleep(10500); // envoi groupé de la sauvegarde
+    assert.deepStrictEqual(db.saves.moi.animes, [900]);
+    assert.ok(!(await js('api.removeAlbum(1)')).ok, 'un album de départ reste');
+    assert.strictEqual((await js('api.removeAlbum(900)')).data.state.albums.length, 1);
 
     await js(`go('trades')`); await until(`document.querySelectorAll('.trade').length > 2`);
     fs.writeFileSync(path.join(OUT, 'echanges.png'), (await win.webContents.capturePage()).toPNG());

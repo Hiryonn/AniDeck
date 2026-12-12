@@ -28,8 +28,19 @@ function gql(query, variables = {}) {
 }
 
 async function popularIds(n) {
-  const d = await gql('query ($n: Int) { Page(perPage: $n) { media(type: ANIME, isAdult: false, sort: POPULARITY_DESC) { id } } }', { n });
-  return d.Page.media.map(m => m.id);
+  const out = [];
+  for (let page = 1; out.length < n; page++) {
+    const d = await gql('query ($page: Int) { Page(page: $page, perPage: 50) { media(type: ANIME, isAdult: false, sort: POPULARITY_DESC) { id } } }', { page });
+    if (!d.Page.media.length) break;
+    out.push(...d.Page.media.map(m => m.id));
+  }
+  return out.slice(0, n);
+}
+// Recherche dans tous les animés d'AniList, à la demande du joueur
+async function search(q) {
+  const d = await gql(`query ($q: String) { Page(perPage: 12) { media(search: $q, type: ANIME, isAdult: false, sort: SEARCH_MATCH) {
+    id title { romaji english } seasonYear startDate { year } format coverImage { large } } } }`, { q });
+  return d.Page.media.map(m => ({ id: m.id, title: { romaji: m.title.romaji || '', english: m.title.english || '' }, year: m.seasonYear || (m.startDate && m.startDate.year) || null, format: m.format || '', cover: (m.coverImage && m.coverImage.large) || '' }));
 }
 
 const LINKS = ['PREQUEL', 'SEQUEL', 'PARENT', 'SIDE_STORY', 'SUMMARY', 'ALTERNATIVE'];
@@ -69,4 +80,4 @@ function cleanDescription(s) {
     .replace(/\n{3,}/g, '\n\n').trim();
 }
 
-module.exports = { setFetch, popularIds, casts, character, cleanDescription };
+module.exports = { setFetch, popularIds, search, casts, character, cleanDescription };

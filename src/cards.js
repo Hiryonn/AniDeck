@@ -31,8 +31,8 @@ const weekKey = (now = Date.now()) => { const d = new Date(now); d.setHours(12, 
 /* ----------------------------------- Raretés ----------------------------------- */
 const ROLE_ORDER = { MAIN: 0, SUPPORTING: 1, BACKGROUND: 2 };
 // Héros choisis à la main (identifiants AniList) : tous « Mythique », même à plusieurs dans un album et
-// même si AniList les classe secondaires. Sans héros ici, le premier personnage principal l'est.
-// Si tu ajoutes une série, mets-y tous ses héros.
+// même si AniList les classe secondaires. Sans héros ici : les personnages principaux s'ils sont 4 au plus
+// (un petit groupe de même importance), sinon le premier seulement. Si tu ajoutes une série, mets-y tous ses héros.
 const HEROES = new Set([
   13701, 13700, 13917, // Toaru : Mikoto Misaka, Touma Kamijou, Accelerator
   17, 13, // NARUTO : Naruto Uzumaki, Sasuke Uchiha
@@ -66,8 +66,27 @@ const HEROES = new Set([
   66171, 66173, // Horimiya : Kyouko Hori, Izumi Miyamura
   130102, // Chainsaw Man : Denji
   138101, 138102, 138100, // SPY×FAMILY : Loid Forger, Yor Forger, Anya Forger
+  5187, 5186, // FAIRY TAIL : Natsu Dragneel, Lucy Heartfilia
+  145342, 145341, // Tokyo Revengers : Takemichi Hanagaki, Manjirou Sano
+  8439, 8456, 8464, 8455, // Soul Eater : Maka Albarn, Soul Eater Evans, Black☆Star, Death the Kid
+  37832, 38005, // Madoka : Madoka Kaname, Homura Akemi
+  24502, 22369, 22370, // Angel Beats! : Yuzuru Otonashi, Kanade Tachibana, Yuri Nakamura
+  718, 719, // MONSTER : Kenzou Tenma, Johan Liebert
+  50387, 50389, // High School DxD : Issei Hyoudou, Rias Gremory
+  65863, 65865, // Chuunibyou : Yuuta Togashi, Rikka Takanashi
+  128063, 126371, 126372, 126373, 126374, 126375, // Go-toubun : Fuutarou Uesugi, Ichika Nakano, Nino Nakano, Miku Nakano, Yotsuba Nakano, Itsuki Nakano
+  88348, 88350, 88346, 88349, // Mushoku Tensei : Rudeus Greyrat, Roxy Migurdia, Sylphiette, Eris Boreas Greyrat
+  22036, 22037, // Bakemonogatari : Koyomi Araragi, Hitagi Senjougahara
+  8087, 4004, 6356, 4003, // JoJo no Kimyou na Bouken (TV) : Jonathan Joestar, Dio Brando, Joseph Joestar, Joutarou Kuujou
+  40591, 40592, // Ano Hi Mita : Jinta Yadomi, Meiko Honma
+  83015, 87287, // Owari no Seraph : Yuuichirou Hyakuya, Mikaela Hyakuya
+  88950, 88951, // Charlotte : Yuu Otosaka, Nao Tomori
+  124704, 124701, // Golden Kamuy : Saichi Sugimoto, Asirpa
+  70733, 70735, // Hataraku Maou : Satan Jacob, Emilia Justina
+  10010, 497, // Fate/Zero : Kiritsugu Emiya, Artoria Pendragon
+  81853, 82037, // Death Parade : Decim, Kurokami no Onna
 ]);
-const MAX_GOLD = 5, COLOR = 3, INK = 5;
+const MAX_HEROES = 4, MAX_GOLD = 5, COLOR = 3, INK = 5;
 /**
  * Raretés d'un album, selon l'importance dans la série : les héros sont « Mythique », les autres
  * personnages principaux « Légendaire » (5 au plus, puis « Épique »). Parmi les secondaires, les 3 premiers
@@ -76,11 +95,13 @@ const MAX_GOLD = 5, COLOR = 3, INK = 5;
  */
 function castTiers(cast) {
   const list = cast.map((c, i) => ({ ...c, i })).sort((a, b) => HEROES.has(b.id) - HEROES.has(a.id) || (ROLE_ORDER[a.role] ?? 2) - (ROLE_ORDER[b.role] ?? 2) || a.place - b.place || a.i - b.i);
+  const mains = list.filter(c => c.role === 'MAIN').length;
+  const group = !list.some(c => HEROES.has(c.id)) && mains <= MAX_HEROES;
   const out = new Map();
   let gold = 0, second = 0;
   list.forEach((c, i) => {
     let t = 1;
-    if (i === 0 || HEROES.has(c.id)) t = 5;
+    if (i === 0 || HEROES.has(c.id) || (group && c.role === 'MAIN')) t = 5;
     else if (c.role === 'MAIN') t = gold++ < MAX_GOLD ? 4 : 3;
     else if (c.role === 'SUPPORTING') { t = second < COLOR ? 3 : second < COLOR + INK ? 2 : 1; second++; }
     out.set(c.id, t);
@@ -150,12 +171,13 @@ function dailyGenre(day, genres) {
 }
 
 /* ---------------------------------- Collection ---------------------------------- */
-const emptySave = () => ({ v: 1, userId: null, cards: {}, shards: 0, charges: null, daily: '', pity: 0, opened: 0, traded: 0, recycled: 0, escrow: {}, done: [], unlocked: {}, updatedAt: 0 });
+const emptySave = () => ({ v: 1, userId: null, cards: {}, shards: 0, charges: null, daily: '', pity: 0, opened: 0, traded: 0, recycled: 0, escrow: {}, done: [], animes: [], unlocked: {}, updatedAt: 0 });
 const isEmpty = s => !s.opened && !Object.keys(s.cards).length;
 // Aussi appliqué aux cartes venues d'un ami : rien d'autre que des champs connus, au bon type
 const cardInfo = c => ({
   id: Math.trunc(+c.id) || 0, name: String(c.name || '').slice(0, 200), image: /^https:\/\/s4\.anilist\.co\//.test(c.image) ? String(c.image).slice(0, 300) : '',
   album: Math.trunc(+c.album) || null, albumTitle: String(c.albumTitle || '').slice(0, 300), role: String(c.role || '').slice(0, 20),
+  tier: Math.min(5, Math.max(1, Math.trunc(+c.tier) || 1)), // sert quand l'animé n'est pas dans la liste du joueur
 });
 const cleanCards = l => (Array.isArray(l) ? l : []).filter(c => c && typeof c === 'object').map(c => ({ ...cardInfo(c), n: Math.trunc(+c.n) || 1 })).filter(c => c.id > 0);
 

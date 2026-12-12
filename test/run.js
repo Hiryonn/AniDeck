@@ -13,9 +13,11 @@ const chars = Array.from({ length: 1000 }, (_, i) => ({ id: i + 1, tier: i < 60 
 test("raretés : importance dans la série", () => {
   const cast = [...Array(8).fill('MAIN'), ...Array(10).fill('SUPPORTING'), 'BACKGROUND'].map((role, i) => ({ id: 1e7 + i, role, place: i }));
   assert.deepStrictEqual([...G.castTiers(cast).values()], [5, 4, 4, 4, 4, 4, 3, 3, 3, 3, 3, 2, 2, 2, 2, 2, 1, 1, 1]);
+  // petit groupe de principaux, série pas réglée à la main : tous héros
+  assert.deepStrictEqual([...G.castTiers([...Array(4).fill('MAIN'), 'SUPPORTING'].map((role, i) => ({ id: 1e7 + i, role, place: i }))).values()], [5, 5, 5, 5, 3]);
   // un principal passe devant un secondaire, même ajouté par une saison plus tardive
   const t = G.castTiers([{ id: 1, role: 'SUPPORTING', place: 0 }, { id: 2, role: 'MAIN', place: 4 }, { id: 3, role: 'MAIN', place: 0 }]);
-  assert.deepStrictEqual([t.get(3), t.get(2), t.get(1)], [5, 4, 3]);
+  assert.deepStrictEqual([t.get(3), t.get(2), t.get(1)], [5, 5, 3]);
   const hero = [...G.HEROES][0];
   assert.strictEqual(G.castTiers([{ id: 1, role: 'MAIN', place: 0 }, { id: hero, role: 'MAIN', place: 3 }]).get(hero), 5);
   // plusieurs héros dans un album, même classés secondaires par AniList
@@ -88,7 +90,7 @@ test('échange refusé ou annulé : les cartes reviennent ; en attente : rien ne
 });
 test("cartes venues d'un ami : nettoyées", () => {
   const [c] = G.cleanCards([{ id: '5"><b>', name: 'x' }, null, { id: '7', name: 'Z', image: 'javascript:1', n: '2', extra: 1 }]);
-  assert.deepStrictEqual(c, { id: 7, name: 'Z', image: '', album: null, albumTitle: '', role: '', n: 2 });
+  assert.deepStrictEqual(c, { id: 7, name: 'Z', image: '', album: null, albumTitle: '', role: '', tier: 1, n: 2 });
 });
 test('albums : saisons regroupées sous la première', () => {
   const c = ids => ids.map(id => ({ id }));

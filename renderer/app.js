@@ -15,7 +15,7 @@ const ROLE = { MAIN: 'Principal', SUPPORTING: 'Secondaire', BACKGROUND: 'Figuran
 
 let S = null; // état envoyé par main.js
 let owned = new Map(); // id -> carte possédée
-const V = { view: 'packs', album: null, q: '', tier: 0, dup: false, aq: '', friend: null, give: [], want: [], friendCards: null };
+const V = { view: 'packs', album: null, q: '', tier: 0, dup: false, aq: '', found: null, friend: null, give: [], want: [], friendCards: null };
 
 function setState(s) {
   S = s;
@@ -49,7 +49,7 @@ function go(v, extra = {}) { Object.assign(V, { view: v, album: null }, extra); 
 function render() {
   document.querySelectorAll('nav [data-go]').forEach(b => b.classList.toggle('on', b.dataset.go === V.view));
   if (!S.ready && V.view !== 'rules') {
-    $('#view').innerHTML = `<div class="empty"><h1>${S.pool.error ? 'Impossible de charger les personnages' : 'Le casting arrive…'}</h1><p>${S.pool.error ? esc(S.pool.error) : 'AniDeck prépare les personnages de vos animés AniRate. La première fois, compte une minute environ.'}</p>${S.pool.error ? '<button class="btn main" data-refresh>Réessayer</button>' : '<div class="loader"></div>'}</div>`;
+    $('#view').innerHTML = `<div class="empty"><h1>${S.pool.error ? 'Impossible de charger les personnages' : 'Le casting arrive…'}</h1><p>${S.pool.error ? esc(S.pool.error) : 'AniDeck prépare les personnages. La première fois, compte une minute environ.'}</p>${S.pool.error ? '<button class="btn main" data-refresh>Réessayer</button>' : '<div class="loader"></div>'}</div>`;
     return;
   }
   ({ packs: viewPacks, cards: viewCards, albums: V.album ? viewAlbum : viewAlbums, trades: viewTrades, rules: viewRules })[V.view]();
@@ -101,17 +101,37 @@ function drawCards() {
 }
 
 function viewAlbums() {
-  $('#view').innerHTML = `<h1>Albums</h1><p class="sub">Un album par série. Complète-les pour débloquer des succès.</p>
-    <div class="tools"><input id="aq" placeholder="Chercher un album…" value="${esc(V.aq)}"></div><div id="list"></div>`;
-  $('#aq').oninput = e => { V.aq = e.target.value; drawAlbums(); };
+  $('#view').innerHTML = `<h1>Albums</h1><p class="sub">${num(S.albums.length)} albums, un par série. Il en manque un ? Écris son nom et ajoute-le : ses personnages arriveront dans tes paquets.</p>
+    <div class="tools"><input id="aq" placeholder="Chercher un animé…" value="${esc(V.aq)}"><button class="btn main" data-find>Chercher dans tous les animés</button></div><div id="found"></div><div id="list"></div>`;
+  $('#aq').oninput = e => { V.aq = e.target.value; V.found = null; drawFound(); drawAlbums(); };
+  $('#aq').onkeydown = e => { if (e.key === 'Enter') findAnimes(); };
+  drawFound();
   drawAlbums();
+}
+const FORMAT = { TV: 'Série', TV_SHORT: 'Série courte', MOVIE: 'Film', SPECIAL: 'Spécial', OVA: 'OVA', ONA: 'Série web', MUSIC: 'Clip' };
+async function findAnimes() {
+  const q = V.aq.trim();
+  if (q.length < 2) return toast('Écris au moins 2 lettres.');
+  V.found = { q, rows: null };
+  drawFound();
+  const rows = await run(api.searchAnimes(q));
+  if (!V.found || V.found.q !== q) return; // recherche changée entre-temps
+  V.found = rows ? { q, rows } : null;
+  drawFound();
+}
+function drawFound() {
+  const el = $('#found');
+  if (!el) return;
+  if (!V.found) { el.innerHTML = ''; return; }
+  const rows = V.found.rows;
+  el.innerHTML = !rows ? '<div class="loader"></div>' : `<h2>Résultats pour « ${esc(V.found.q)} »</h2>${rows.length ? `<div class="albums">${rows.map(a => `<div class="album"><span class="cover" style="${bg(a.cover)}"></span><span><b>${esc(a.title)}</b><small>${esc([FORMAT[a.format], a.year].filter(Boolean).join(' · '))}</small>${a.album ? `<button class="btn" data-album-open="${a.album}">Voir l'album</button>` : `<button class="btn main" data-add="${a.id}">Ajouter</button>`}</span></div>`).join('')}</div>` : '<div class="empty">Aucun animé trouvé. Essaie le titre japonais ou anglais.</div>'}<h2>Tes albums</h2>`;
 }
 function drawAlbums() {
   const have = {};
   for (const c of S.chars) if (owned.has(c.id)) have[c.album] = (have[c.album] || 0) + 1;
   const rows = S.albums.filter(a => a.size && a.title.toLowerCase().includes(V.aq.trim().toLowerCase()))
     .sort((a, b) => (have[b.id] || 0) / b.size - (have[a.id] || 0) / a.size || a.title.localeCompare(b.title, 'fr'));
-  $('#list').innerHTML = rows.length ? `<div class="albums">${rows.map(a => { const n = have[a.id] || 0; return `<button class="album ${n === a.size ? 'full' : ''}" data-album-open="${a.id}"><span class="cover" style="${bg(a.cover)}"></span><span><b>${esc(a.title)}</b><small>${n} / ${a.size}</small><span class="bar"><i style="width:${(n / a.size) * 100}%"></i></span></span></button>`; }).join('')}</div>` : '<div class="empty">Aucun album ne correspond.</div>';
+  $('#list').innerHTML = rows.length ? `<div class="albums">${rows.map(a => { const n = have[a.id] || 0; return `<button class="album ${n === a.size ? 'full' : ''}" data-album-open="${a.id}"><span class="cover" style="${bg(a.cover)}"></span><span><b>${esc(a.title)}</b><small>${n} / ${a.size}</small><span class="bar"><i style="width:${(n / a.size) * 100}%"></i></span></span></button>`; }).join('')}</div>` : '<div class="empty">Aucun de tes albums ne correspond. Clique sur « Chercher dans tous les animés » pour l\'ajouter.</div>';
 }
 function viewAlbum() {
   const a = S.albums.find(x => x.id === V.album);
@@ -119,7 +139,7 @@ function viewAlbum() {
   const list = S.chars.filter(c => c.album === a.id).sort(byRarity);
   const n = list.filter(c => owned.has(c.id)).length;
   $('#view').innerHTML = `<button class="btn" data-go="albums">← Tous les albums</button><h1>${esc(a.title)}</h1><p class="sub">${n} / ${a.size} · ${a.genres.map(genre).map(esc).join(', ')}</p>
-    ${a.price ? `<div class="tools"><button class="btn main" data-open="album" data-album="${a.id}" ${S.save.shards < a.price ? 'disabled' : ''}>Ouvrir un paquet de cet album (${num(a.price)} éclats)</button></div>` : ''}
+    ${a.price ? `<div class="tools"><button class="btn main" data-open="album" data-album="${a.id}" ${S.save.shards < a.price ? 'disabled' : ''}>Ouvrir un paquet de cet album (${num(a.price)} éclats)</button>${a.removable ? `<button class="btn" data-remove="${a.id}">Retirer cet album</button>` : ''}</div>` : a.removable ? `<div class="tools"><button class="btn" data-remove="${a.id}">Retirer cet album</button></div>` : ''}
     <div class="grid">${list.map(c => { const o = owned.get(c.id); return cardHtml(c, { count: o ? o.n : 0, locked: !o, attr: o ? `data-card="${c.id}"` : 'disabled' }); }).join('')}</div>`;
 }
 
@@ -167,12 +187,12 @@ async function viewOffer() {
 function viewRules() {
   const R = S.rules;
   $('#view').innerHTML = `<div class="text"><h1>Règles</h1>
-    <h2>Les raretés</h2><p>La rareté d'un personnage dépend de son importance dans sa série. Les héros sont en ${esc(tierName(5))} : un ou plusieurs par album. Les autres personnages principaux sont en ${esc(tierName(4))} (5 au plus, les suivants en ${esc(tierName(3))}). Les 3 premiers secondaires sont en ${esc(tierName(3))}, les 5 suivants en ${esc(tierName(2))} et le reste en ${esc(tierName(1))}.</p>
+    <h2>Les raretés</h2><p>La rareté d'un personnage dépend de son importance dans sa série. Les héros sont en ${esc(tierName(5))} : un ou plusieurs par album, par exemple tout un petit groupe de même importance. Les autres personnages principaux sont en ${esc(tierName(4))} (5 au plus, les suivants en ${esc(tierName(3))}). Les 3 premiers secondaires sont en ${esc(tierName(3))}, les 5 suivants en ${esc(tierName(2))} et le reste en ${esc(tierName(1))}.</p>
     <table><tr><th>Rareté</th><th>Chance par carte</th><th>Éclats par doublon</th></tr>${S.tiers.map(t => `<tr><td><b class="c${t.id}">${'★'.repeat(t.id)} ${esc(t.name)}</b></td><td>${t.odds} %</td><td>${t.value}</td></tr>`).join('')}</table>
     <p>La dernière carte d'un paquet est toujours ${esc(tierName(R.lastMinTier))} ou mieux. Si un paquet ne contient pas une rareté, la plus proche la remplace.</p>
     <h2>Les paquets</h2><p>Un paquet gratuit revient toutes les ${R.rechargeMs / 3600000} heures, jusqu'à ${R.maxCharges} en réserve. Le paquet du jour change de genre chaque jour.</p>
     <h2>Les éclats</h2><p>Ils se gagnent seulement en jouant, en recyclant des doublons. Il n'y a rien à acheter avec de l'argent.</p>
-    <h2>Les personnages</h2><p>Ils viennent des animés que les joueurs ont dans AniRate. Ajoute et note des animés pour faire entrer de nouvelles séries.</p>
+    <h2>Les personnages</h2><p>Le jeu commence avec 150 animés : jusqu'à 75 viennent d'AniRate, les autres sont les plus connus. Pour tous les autres, cherche l'animé dans <a data-go="albums">Albums</a> et ajoute-le. Ses personnages rejoignent alors tes paquets.</p>
     <p class="sub">${S.pool.busy ? 'Mise à jour des personnages en cours…' : '<button class="btn" data-refresh>Mettre à jour les personnages</button>'}</p>
     <p class="sub">AniDeck ${esc(S.version)}. Images et fiches : AniList (API publique, usage non commercial). AniDeck n'est lié ni à AniList, ni aux auteurs des œuvres.</p></div>`;
 }
@@ -228,6 +248,25 @@ document.addEventListener('click', async ev => {
   if (d.tier !== undefined) { V.tier = +d.tier; return render(); }
   if (d.dup !== undefined) { V.dup = !V.dup; return render(); }
   if (d.card) return openSheet(+d.card);
+  if (d.find !== undefined) return findAnimes();
+  if (d.add) {
+    b.disabled = true; b.textContent = 'Ajout…';
+    const r = await run(api.addAnime(+d.add));
+    if (!r) { b.disabled = false; b.textContent = 'Ajouter'; return; }
+    setState(r.state);
+    const row = V.found && V.found.rows && V.found.rows.find(x => x.id === +d.add);
+    if (row) row.album = r.album;
+    toast('Album ajouté');
+    if (V.view === 'albums' && !V.album) { drawFound(); drawAlbums(); }
+    return;
+  }
+  if (d.remove) {
+    const r = await run(api.removeAlbum(+d.remove));
+    if (!r) return;
+    setState(r.state); V.found = null;
+    toast('Album retiré');
+    return go('albums');
+  }
   if (d.albumOpen) return go('albums', { album: +d.albumOpen });
   if (d.refresh !== undefined) { api.refreshPool(); return; }
   if (d.recycle !== undefined) {
