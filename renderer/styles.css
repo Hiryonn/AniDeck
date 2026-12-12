@@ -110,7 +110,7 @@ button.card:hover:not(:disabled) { transform: translateY(-3px); } .card { transi
 .reveal { display: flex; flex-wrap: wrap; justify-content: center; gap: 20px; }
 .flip { position: relative; width: min(200px, 17vw); aspect-ratio: 5/7; transform-style: preserve-3d; transition: transform .5s; cursor: pointer; animation: deal .4s calc(var(--i) * 70ms) backwards; }
 .flip.up { transform: rotateY(180deg); } .flip > div { position: absolute; inset: 0; backface-visibility: hidden; } .front { transform: rotateY(180deg); }
-.back { border-radius: 8px; border: 3px solid #fff; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-50 -60 100 120'%3E%3Cpath d='M0-50Q9-9 42 0Q9 9 0 50Q-9 9-42 0Q-9-9 0-50Z' fill='%23fff'/%3E%3C/svg%3E") center/46% no-repeat, linear-gradient(150deg, #ff6b5e, #b0123f); }
+.back { border-radius: 8px; border: 3px solid #fff; background: #b0123f url("dos.svg") center/cover; }
 .flip:not(.up):hover .back { border-color: #5aa9e6; }
 .flip.up.t4 .front { filter: drop-shadow(0 0 16px #e2ab3c); } .flip.up.t5 .front { filter: drop-shadow(0 0 24px #ef6a5a); }
 @keyframes deal { from { opacity: 0; translate: 0 60px; } }
