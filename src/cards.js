@@ -4,11 +4,11 @@
 // Les raretés suivent les étapes de fabrication d'un dessin animé.
 // odds : chances en % pour chaque carte ; value : éclats gagnés en recyclant un doublon.
 const TIERS = [
-  { id: 1, name: 'Esquisse', odds: 50, value: 2 },
-  { id: 2, name: 'Encrage', odds: 29, value: 5 },
-  { id: 3, name: 'Couleur', odds: 15, value: 15 },
-  { id: 4, name: 'Or', odds: 5, value: 50 },
-  { id: 5, name: 'Image clé', odds: 1, value: 200 },
+  { id: 1, name: 'Commune', odds: 50, value: 2 },
+  { id: 2, name: 'Rare', odds: 29, value: 5 },
+  { id: 3, name: 'Épique', odds: 15, value: 15 },
+  { id: 4, name: 'Légendaire', odds: 5, value: 50 },
+  { id: 5, name: 'Mythique', odds: 1, value: 200 },
 ];
 const value = t => (TIERS[t - 1] || TIERS[0]).value;
 
@@ -18,9 +18,9 @@ const RULES = {
   maxCharges: 6,
   mixPrice: 100, // éclats
   albumPrice: 150, // au moins ; plus cher pour un album plein de cartes rares (voir albumPrice)
-  lastMinTier: 2, // la dernière carte est au moins « Encrage »
-  dailyMinTier: 3, // … et au moins « Couleur » dans le paquet du jour
-  pity: 60, // « Image clé » sûre au bout de 60 paquets sans en voir
+  lastMinTier: 2, // la dernière carte est au moins « Rare »
+  dailyMinTier: 3, // … et au moins « Épique » dans le paquet du jour
+  pity: 60, // « Mythique » sûre au bout de 60 paquets sans en voir
 };
 
 /* ------------------------------------ Dates ------------------------------------ */
@@ -48,9 +48,9 @@ const HEROES = new Set([
 ]);
 const MAX_GOLD = 5, COLOR = 3, INK = 5;
 /**
- * Raretés d'un album, selon l'importance dans la série : le héros est « Image clé », les autres
- * personnages principaux « Or » (5 au plus, puis « Couleur »). Parmi les secondaires, les 3 premiers
- * sont « Couleur », les 5 suivants « Encrage », le reste « Esquisse ». Les figurants : « Esquisse ».
+ * Raretés d'un album, selon l'importance dans la série : le héros est « Mythique », les autres
+ * personnages principaux « Légendaire » (5 au plus, puis « Épique »). Parmi les secondaires, les 3 premiers
+ * sont « Épique », les 5 suivants « Rare », le reste « Commune ». Les figurants : « Commune ».
  * cast : [{ id, role, place }], place = rang dans la distribution d'AniList -> Map id -> 1…5
  */
 function castTiers(cast) {
