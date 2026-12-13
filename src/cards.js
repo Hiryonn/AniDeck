@@ -4,11 +4,11 @@ const GROUPS = require('./albums');
 
 // odds : chances en % pour chaque carte ; value : éclats gagnés en recyclant un doublon.
 const TIERS = [
-  { id: 1, name: 'Commune', odds: 50, value: 2 },
-  { id: 2, name: 'Rare', odds: 29, value: 5 },
-  { id: 3, name: 'Épique', odds: 15, value: 15 },
-  { id: 4, name: 'Légendaire', odds: 5, value: 50 },
-  { id: 5, name: 'Mythique', odds: 1, value: 200 },
+  { id: 1, name: 'Commune', odds: 53, value: 2 },
+  { id: 2, name: 'Rare', odds: 29.5, value: 5 },
+  { id: 3, name: 'Épique', odds: 13, value: 15 },
+  { id: 4, name: 'Légendaire', odds: 3.8, value: 50 },
+  { id: 5, name: 'Mythique', odds: 0.7, value: 200 },
 ];
 const value = t => (TIERS[t - 1] || TIERS[0]).value;
 
@@ -20,7 +20,7 @@ const RULES = {
   albumPrice: 150, // au moins ; plus cher pour un album plein de cartes rares (voir albumPrice)
   lastMinTier: 2, // la dernière carte est au moins « Rare »
   dailyMinTier: 3, // … et au moins « Épique » dans le booster du jour
-  pity: 60, // « Mythique » sûre au bout de 60 boosters sans en voir
+  pity: 75, // « Mythique » sûre au bout de 75 boosters sans en voir
 };
 
 /* ------------------------------------ Dates ------------------------------------ */
