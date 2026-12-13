@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AniDeck : raretés des personnages</title>
+<style>
+:root { --bg: #14130f; --panel: #1f1d18; --line: #3a362d; --text: #f4efe2; --muted: #a9a190; --blue: #5aa9e6; --t1: #a39c8b; --t2: #d8d2c2; --t3: #4fb8a8; --t4: #e2ab3c; --t5: #ef6a5a; }
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body { display: flex; flex-direction: column; background: var(--bg); color: var(--text); font: 15px/1.4 "Segoe UI", system-ui, sans-serif; }
+header { padding: 14px 20px; border-bottom: 1px solid var(--line); }
+h1 { font-size: 20px; margin: 0 0 10px; }
+.tools { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+input, select, button { font: inherit; color: var(--text); background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 7px 10px; }
+button { cursor: pointer; } button:hover { border-color: var(--blue); }
+:focus-visible { outline: 2px solid var(--blue); outline-offset: 1px; }
+#anime { width: 300px; } #name { width: 210px; }
+#save { background: var(--blue); color: #10202c; border-color: var(--blue); font-weight: 600; margin-left: auto; }
+label.check { display: flex; gap: 6px; align-items: center; } label.check input { width: 16px; height: 16px; }
+#info { color: var(--muted); margin: 10px 0 0; }
+#scroll { flex: 1; overflow: auto; }
+table { width: 100%; min-width: 1000px; border-collapse: collapse; table-layout: fixed; }
+th { position: sticky; top: 0; z-index: 2; background: var(--panel); text-align: left; padding: 0; }
+th button { width: 100%; border: 0; border-radius: 0; background: none; text-align: left; font-weight: 600; padding: 10px 12px; }
+th span { display: block; padding: 10px 12px; }
+tbody tr { height: 92px; } tbody tr.gap { height: auto; } tr.gap td { padding: 0; border: 0; }
+td { padding: 4px 12px; border-bottom: 1px solid var(--line); overflow: hidden; }
+td > div { max-height: 84px; overflow: hidden; }
+td small { color: var(--muted); }
+td img { display: block; width: 58px; height: 82px; object-fit: cover; border-radius: 4px; background: var(--panel); }
+tr.changed td { background: #1d2a33; }
+.link { border: 0; background: none; padding: 0; text-align: left; } .link:hover { color: var(--blue); text-decoration: underline; }
+.tiers { display: flex; gap: 4px; }
+.tiers button { flex: 1; padding: 8px 2px; font-size: 13px; color: var(--c); }
+.tiers button[aria-pressed="true"] { background: var(--c); border-color: var(--c); color: #14130f; font-weight: 600; }
+.tiers button.was { border-style: dashed; border-color: var(--c); }
+td input { width: 100%; }
+#big { position: fixed; z-index: 5; width: 230px; border-radius: 8px; border: 1px solid var(--line); pointer-events: none; display: none; }
+</style>
+</head>
+<body>
+<header>
+  <h1>AniDeck : raretés des personnages</h1>
+  <div class="tools">
+    <input id="anime" list="animes" placeholder="Animé…" aria-label="Filtrer par animé">
+    <datalist id="animes"></datalist>
+    <input id="name" placeholder="Personnage…" aria-label="Chercher un personnage">
+    <select id="tier" aria-label="Filtrer par rareté"><option value="0">Toutes les raretés</option></select>
+    <label class="check"><input type="checkbox" id="only"> Mes corrections</label>
+    <button id="reset">Effacer les filtres</button>
+    <button id="load">Reprendre un fichier</button>
+    <input type="file" id="file" accept=".json" hidden>
+    <button id="save">Enregistrer mes corrections</button>
+  </div>
+  <p id="info" role="status"></p>
+</header>
+<div id="scroll">
+  <table>
+    <colgroup><col style="width:84px"><col style="width:18%"><col style="width:22%"><col style="width:110px"><col style="width:440px"><col></colgroup>
+    <thead><tr>
+      <th><span>Image</span></th>
+      <th><button data-sort="name">Personnage</button></th>
+      <th><button data-sort="album">Animé</button></th>
+      <th><button data-sort="role">Rôle</button></th>
+      <th><button data-sort="tier">Rareté</button></th>
+      <th><span>Remarque</span></th>
+    </tr></thead>
+    <tbody id="rows"></tbody>
+  </table>
+</div>
+<img id="big" alt="">
+<script>
+'use strict';
+const DATA = /*DATA*/null;
+const TIERS = DATA.tiers, ROLES = { MAIN: 'Principal', SUPPORTING: 'Secondaire', BACKGROUND: 'Figurant' };
+const KEY = 'anideck-raretes', H = 92;
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const norm = s => String(s).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+const chars = DATA.chars.map(([id, name, image, role, album, serie, tier], order) => {
+  const a = DATA.albums[album];
+  return { id, name, image, role, tier, order, album: a[0], serie, find: norm(name), anime: norm(a.join(' ') + ' ' + serie) };
+});
+const byId = new Map(chars.map(c => [c.id, c]));
+let edits = {}; // id -> { tier, note }
+try { edits = JSON.parse(localStorage.getItem(KEY)) || {}; } catch {}
+let sort = 'album', dir = 1, view = [];
+
+const tierOf = c => (edits[c.id] && edits[c.id].tier) || c.tier;
+const keep = () => { try { localStorage.setItem(KEY, JSON.stringify(edits)); } catch {} };
+function set(id, patch) {
+  const e = { ...edits[id], ...patch };
+  if (e.tier === byId.get(id).tier) delete e.tier;
+  if (!e.note) delete e.note;
+  if (e.tier || e.note) edits[id] = e; else delete edits[id];
+  keep();
+}
+const cmp = {
+  album: (a, b) => a.album.localeCompare(b.album, 'fr') || b.tier - a.tier || a.order - b.order,
+  name: (a, b) => a.name.localeCompare(b.name, 'fr'),
+  role: (a, b) => Object.keys(ROLES).indexOf(a.role) - Object.keys(ROLES).indexOf(b.role) || a.album.localeCompare(b.album, 'fr'),
+  tier: (a, b) => tierOf(a) - tierOf(b) || a.album.localeCompare(b.album, 'fr'),
+};
+function refresh() {
+  const anime = norm($('anime').value.trim()), name = norm($('name').value.trim()), t = +$('tier').value, only = $('only').checked;
+  const exact = anime && chars.some(c => norm(c.album) === anime); // un animé choisi dans la liste : lui seul
+  view = chars.filter(c => (!anime || (exact ? norm(c.album) === anime : c.anime.includes(anime))) && (!name || c.find.includes(name)) && (!t || tierOf(c) === t) && (!only || edits[c.id]));
+  view.sort((a, b) => dir * cmp[sort](a, b));
+  document.querySelectorAll('[data-sort]').forEach(b => {
+    b.textContent = b.textContent.replace(/ [▲▼]$/, '') + (b.dataset.sort === sort ? (dir > 0 ? ' ▲' : ' ▼') : '');
+  });
+  $('scroll').scrollTop = 0;
+  draw(); info();
+}
+function info() {
+  const n = Object.keys(edits).length;
+  $('info').textContent = `${view.length.toLocaleString('fr')} personnages affichés sur ${chars.length.toLocaleString('fr')}. ${n ? `${n} correction${n > 1 ? 's' : ''}.` : 'Aucune correction pour le moment.'}`;
+}
+function row(c) {
+  const e = edits[c.id] || {}, now = tierOf(c);
+  return `<tr data-id="${c.id}" class="${edits[c.id] ? 'changed' : ''}"><td><img loading="lazy" src="${esc(c.image)}" alt=""></td><td><div><b>${esc(c.name)}</b></div></td>`
+    + `<td><div><button class="link" data-album="${esc(c.album)}" title="Afficher seulement cet animé">${esc(c.album)}</button>${c.serie ? `<br><small>${esc(c.serie)}</small>` : ''}</div></td><td>${ROLES[c.role] || ''}</td>`
+    + `<td><div class="tiers">${TIERS.map((t, i) => `<button style="--c:var(--t${i + 1})" data-tier="${i + 1}" aria-pressed="${now === i + 1}" class="${c.tier === i + 1 && now !== c.tier ? 'was' : ''}">${t}</button>`).join('')}</div></td>`
+    + `<td><input value="${esc(e.note || '')}" aria-label="Remarque sur ${esc(c.name)}"></td></tr>`;
+}
+// Seules les lignes visibles existent dans la page : 12 000 lignes resteraient lentes
+let from = -1, to = -1;
+function draw(force = true) {
+  const s = $('scroll'), a = Math.max(0, Math.floor(s.scrollTop / H) - 6), b = Math.min(view.length, a + Math.ceil(s.clientHeight / H) + 14);
+  if (!force && a === from && b === to) return;
+  from = a; to = b;
+  const gap = n => `<tr class="gap"><td colspan="6" style="height:${n * H}px"></td></tr>`;
+  $('rows').innerHTML = (a ? gap(a) : '') + view.slice(a, b).map(row).join('') + (b < view.length ? gap(view.length - b) : '');
+}
+$('scroll').addEventListener('scroll', () => { $('big').style.display = 'none'; if (!(document.activeElement && document.activeElement.closest('#rows input'))) draw(false); else { document.activeElement.blur(); draw(false); } });
+addEventListener('resize', () => draw());
+$('rows').addEventListener('click', ev => {
+  const b = ev.target.closest('button'); if (!b) return;
+  if (b.dataset.album) { $('anime').value = b.dataset.album; refresh(); return; }
+  const tr = b.closest('tr'), id = +tr.dataset.id, t = b.dataset.tier;
+  set(id, { tier: +t });
+  tr.outerHTML = row(byId.get(id)); info();
+  document.querySelector(`tr[data-id="${id}"] [data-tier="${t}"]`).focus({ preventScroll: true });
+});
+$('rows').addEventListener('input', ev => {
+  const tr = ev.target.closest('tr'), id = +tr.dataset.id;
+  set(id, { note: ev.target.value.slice(0, 300) }); tr.classList.toggle('changed', !!edits[id]); info();
+});
+$('rows').addEventListener('mouseover', ev => {
+  const big = $('big');
+  if (ev.target.tagName !== 'IMG') { big.style.display = 'none'; return; }
+  const r = ev.target.getBoundingClientRect();
+  big.src = ev.target.src; big.style.display = 'block'; big.style.left = r.right + 10 + 'px';
+  big.style.top = Math.max(10, Math.min(r.top, innerHeight - 340)) + 'px';
+});
+$('rows').addEventListener('mouseleave', () => { $('big').style.display = 'none'; });
+document.querySelector('thead').addEventListener('click', ev => {
+  const k = ev.target.dataset.sort; if (!k) return;
+  if (k === sort) dir = -dir; else { sort = k; dir = k === 'tier' ? -1 : 1; }
+  refresh();
+});
+for (const id of ['anime', 'name']) $(id).addEventListener('input', refresh);
+for (const id of ['tier', 'only']) $(id).addEventListener('change', refresh);
+$('reset').onclick = () => { $('anime').value = $('name').value = ''; $('tier').value = '0'; $('only').checked = false; refresh(); };
+$('save').onclick = () => {
+  const list = Object.entries(edits).map(([id, e]) => { const c = byId.get(+id); return { id: +id, name: c.name, anime: c.album, avant: TIERS[c.tier - 1], ...(e.tier ? { tier: e.tier, apres: TIERS[e.tier - 1] } : {}), ...(e.note ? { note: e.note } : {}) }; });
+  if (!list.length) { $('info').textContent = 'Aucune correction à enregistrer : clique sur une rareté pour la changer.'; return; }
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([JSON.stringify({ app: 'anideck-raretes', corrections: list }, null, 1)], { type: 'application/json' }));
+  a.download = 'anideck-corrections.json'; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  $('info').textContent = `${list.length} correction${list.length > 1 ? 's' : ''} enregistrée${list.length > 1 ? 's' : ''} dans anideck-corrections.json (dossier Téléchargements). Envoie ce fichier dans la discussion.`;
+};
+$('load').onclick = () => $('file').click();
+$('file').onchange = async ev => {
+  const f = ev.target.files[0]; ev.target.value = '';
+  try {
+    const j = JSON.parse(await f.text());
+    if (j.app !== 'anideck-raretes') throw new Error();
+    for (const c of j.corrections) if (byId.has(c.id)) set(c.id, { ...(c.tier >= 1 && c.tier <= 5 ? { tier: c.tier } : {}), ...(c.note ? { note: c.note } : {}) });
+    refresh();
+  } catch { $('info').textContent = "Ce fichier n'est pas un fichier de corrections d'AniDeck."; }
+};
+$('tier').insertAdjacentHTML('beforeend', TIERS.map((t, i) => `<option value="${i + 1}">${t}</option>`).join(''));
+$('animes').innerHTML = [...new Set(chars.map(c => c.album))].sort((a, b) => a.localeCompare(b, 'fr')).map(t => `<option value="${esc(t)}">`).join('');
+refresh();
+</script>
+</body>
+</html>

@@ -1,6 +1,8 @@
 // Règles d'AniDeck : raretés, tirages, éclats. Logique pure, testée par test/run.js.
 'use strict';
 const GROUPS = require('./albums');
+// Raretés corrigées à la main (identifiant AniList -> 1…5), remplies par tools/raretes.js : elles passent avant tout
+const FIXED = require('../ressources/raretes.json');
 
 // odds : chances en % pour chaque carte ; value : éclats gagnés en recyclant un doublon.
 const TIERS = [
@@ -182,7 +184,7 @@ function castTiers(cast) {
     if (i === 0 || hero(c)) t = 5;
     else if (c.role === 'MAIN') t = gold++ < MAX_GOLD ? 4 : 3;
     else if (c.role === 'SUPPORTING') { t = second < COLOR ? 3 : second < COLOR + INK ? 2 : 1; second++; }
-    out.set(c.id, LEADS.has(c.id) ? Math.max(t, 4) : t);
+    out.set(c.id, FIXED[c.id] || (LEADS.has(c.id) ? Math.max(t, 4) : t));
   });
   return out;
 }
