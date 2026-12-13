@@ -47,6 +47,7 @@ function cardHtml(c, { count = 0, locked = false, attr = '', badge = '' } = {}) 
 /* ------------------------------------- Vues ------------------------------------- */
 function go(v, extra = {}) { Object.assign(V, { view: v, album: null }, extra); $('#view').scrollTop = 0; render(); }
 function render() {
+  if (drawn || $('.flip:not(.up)')) return; // la page derrière montrerait déjà les cartes du booster
   document.querySelectorAll('nav [data-go]').forEach(b => b.classList.toggle('on', b.dataset.go === V.view));
   ({ packs: viewPacks, cards: viewCards, albums: V.album ? viewAlbum : viewAlbums, trades: viewTrades, rules: viewRules })[V.view]();
 }
@@ -222,7 +223,6 @@ async function openPack(kind, album) {
   busy = false;
   if (!r) return;
   setState(r.state);
-  render();
   drawn = r.cards;
   const o = $('#overlay');
   o.className = 'overlay opening';
@@ -244,6 +244,7 @@ function showDrawn() {
 }
 function checkFlipped() {
   if (document.querySelector('.flip:not(.up)')) return;
+  render();
   showWins();
   $('#overlay .tools').innerHTML = `<button class="btn" data-close>Fermer</button>${S.charges.n ? '<button class="btn main" data-open="free">Ouvrir un autre booster</button>' : ''}`;
 }
