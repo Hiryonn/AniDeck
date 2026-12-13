@@ -36,7 +36,17 @@ async function search(q) {
 
 const LINKS = ['PREQUEL', 'SEQUEL', 'PARENT', 'SIDE_STORY', 'SUMMARY', 'ALTERNATIVE'];
 const CAST = 'characters(sort: [ROLE, RELEVANCE, ID], page: $page, perPage: 25) { pageInfo { hasNextPage } edges { role node { id name { full userPreferred } image { large } } } }';
-const hasImage = c => !!c.image && !/default\.jpg$/.test(c.image);
+// Images « NO IMAGE » envoyées à la main sur AniList, et un lien mort : comme sans image
+const BLANK = new Set([
+  'b286543-AHz3XI5TlqOH.jpg', 'b209708-ToUsUadZGMau.jpg', 'b209703-vfb4NGHOYBOc.jpg', 'b209701-fSU7FApcpgaG.jpg',
+  'b209705-Zj6rJn5QnOde.jpg', 'b241266-dcYtFecEkGKA.jpg', 'b209709-JLiP58di6cYd.jpg', 'b344494-3tHMYkXbD2dV.jpg',
+  'b286134-XDSl9bqILmop.jpg', 'b312950-ul7xODi5cKMi.jpg', 'b312962-w9FwCdYtzqkq.jpg', 'b312969-Sio9ty3ZMZC5.jpg',
+  'b312960-CCb1TJvfqBlm.jpg', 'b314022-KakalV7E70GL.jpg', 'b313797-UB1UxO8vI7E8.jpg', 'b312965-uJLR4risxD5x.jpg',
+  'b312967-5RfJHZmMmyNA.jpg', 'b259291-9qOBUfjmOqPI.jpg', 'b338179-tQDPiFSgxETj.jpg', 'b306887-ikl5yhfxs57X.jpg',
+  'b278694-t6mVaANZjStc.jpg', 'b338178-ntTNcsv0iIbX.jpg', 'b306364-xyIW4kOyTkoL.jpg', 'b304464-cJ8yz19x0dUu.jpg',
+  'n376941-YocEfW0znO25.jpg',
+]);
+const hasImage = c => !!c.image && !/default\.jpg$/.test(c.image) && !BLANK.has(c.image.split('/').pop());
 /** Animés avec toute leur distribution, les plus importants d'abord. pages : 25 personnages par page, au plus. */
 async function casts(ids, { pages = 8, onPage } = {}) {
   const out = new Map();
