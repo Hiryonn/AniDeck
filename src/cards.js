@@ -93,6 +93,75 @@ const HEROES = new Set([
   88121, 88120, 142211, // Gundam Build Fighters : Sei, Reiji, Sekai
   177805, 148843, // Gundam Build Divers : Riku, Hiroto
   89233, 89235, // Gundam Iron-Blooded Orphans : Mikazuki, Orga
+  // Animés tirés d'un jeu : l'importance dans le jeu (héros, groupe de départ) passe avant celle dans l'animé
+  15811, 15810, 15814, 15813, 15817, // Tales of Vesperia : Yuri Lowell, Estellise Sidos Heurassein, Rita Mordio, Repede, Flynn Scifo
+  89640, 89653, 89657, 121382, // Tales of Zestiria / Berseria : Sorey, Mikleo, Rose, Velvet Crowe
+  9513, 9111, // Fire Emblem : Marth, Sheeda
+  2473, 3891, 7035, // Pokémon : Satoshi, Pikachu, Red
+  8970, 17944, // Sakura Wars : Sakura Shinguji, Ichirou Oogami
+  2882, 6377, 6378, 6379, // Sonic : Sonic the Hedgehog, Miles Prower, Knuckles the Echidna, Shadow the Hedgehog
+  496, 498, 500, 503, 120734, 120735, 2212, 2213, // Fate / Tsukihime : Shirou Emiya, Rin Toosaka, Sakura Matou, Illyasviel von Einzbern, Ritsuka Fujimaru, Mash Kyrielight, Shiki Tohno, Arcueid Brunestud
+  4606, 4604, // CLANNAD : Tomoya Okazaki, Nagisa Furukawa
+  4687, 4686, 4691, 4689, 4688, // ef : Hiro Hirono, Miyako Miyamura, Renji Asou, Chihiro Shindou, Kei Shindou
+  16412, 41766, 16413, 22737, // Inazuma Eleven : Mamoru Endou, Tenma Matsukaze, Shuuya Gouenji, Yuuto Kidou
+  151326, // Magia Record : Iroha Tamaki
+  1851, 1427, 1611, 1534, 1612, // Higurashi : Keiichi Maebara, Rena Ryuuguu, Mion Sonozaki, Rika Furude, Satoko Houjou
+  67531, 67533, // Senran Kagura : Asuka, Homura
+  63851, 63845, 65523, 90007, // Danganronpa : Makoto Naegi, Kyouko Kirigiri, Junko Enoshima, Hajime Hinata
+  180065, 180066, 180070, // Norn9 : Koharu, Mikoto Kuga, Nanami Shiranui
+  169009, 146468, 146471, // Phantasy Star Online 2 : Aika  Suzuki, Ash, Matoi
+  9879, 9878, 8673, // Ace Attorney : Ryuuichi Naruhodou, Mayoi Ayasato, Reiji Mitsurugi
+  121146, 121143, 121145, 141055, // Granblue Fantasy : Gran, Lyria, Vyrn, Djeeta
+  176167, 176166, // Closers : Seha Lee, Seulbi Lee
+  127111, 127105, 127108, // Elsword : Elsword, Aisha Landar, Rena Erindel
+  121590, 120335, 122974, 122976, // Persona 5 : Ren Amamiya, Ann Takamaki, Ryuuji Sakamoto, Morgana
+  133593, 133592, 133598, 126894, // Ensemble Stars : Subaru Akehoshi, Hokuto Hidaka, Makoto Yuuki, Mao Isara
+  31932, 31931, 31933, // Muv-Luv : Takeru Shirogane, Sumika Kagami, Meiya Mitsurugi
+  12069, 12461, 14398, 20839, // The World Ends with You : Neku Sakuraba, Shiki Misaki, Yoshiya Kiryu, Daisukenojo Bito
+  288357, 127452, 30247, 72237, // Trails of Cold Steel : Lavian Winslet, Rean Schwarzer, Estelle Bright, Lloyd Bannings
+  132494, 133041, 138298, // NieR:Automata : YoRHa 2-gou B-gata, YoRHa 9-gou S-gata, YoRHa A-gata 2-gou
+  358221, 358222, // Gnosia : Yuuri, Setsu
+]);
+// Au moins « Légendaire », même si AniList les classe secondaires : personnages jouables ou essentiels dans
+// le jeu d'origine. Contrairement à HEROES, ajouter quelqu'un ici ne change pas les autres cartes de l'album.
+const LEADS = new Set([
+  15815, // Tales of Vesperia : Raven
+  89654, 89655, 89656, 89658, 89659, 121381, 129246, // Tales of Zestiria / Berseria : Alisha Diphda, Edna, Lailah, Dezel, Zaveid, Magilou, Rokurou Rangetsu
+  13268, 13270, // Fire Emblem : Oguma, Navarre
+  2909, 3854, 3935, 3936, 3937, 3966, 87632, 125925, 37480, 5113, 27162, 9881, 30680, 7042, 7036, 7074, 159780, 159786, 146667, 4848, // Pokémon : Kasumi, Takeshi, Musashi, Kojirou, Nyarth, Hikari, Serena, Lillie, N Harmonia, Mewtwo, Daigo Tsuwabuki, Sakaki, Akagi, Wataru, Green Okido, Gold, Dande, Hop, Gou, Shigeru Ookido
+  6380, 14739, // Sonic : Rouge the Bat, Cream the Rabbit
+  2087, 2514, 499, 502, 504, 16021, 16023, 67769, 51523, 84485, 2215, 506, 21728, 40624, 137154, // Fate / Tsukihime : Archer, Gilgamesh, Cú  Chulainn, Medusa, Heracles, Iskandar, Waver Velvet, Jeanne  d'Arc, Nero Claudius, Hakuno Kishinami, Akiha Tohno, Kirei Kotomine, Miyu Edelfelt, Chloe von Einzbern, Romani Archaman
+  135743, 126820, 137153, // Fate/Grand Order : Babylonia : Ishtar, Merlin, Leonardo da Vinci
+  4605, 4610, // CLANNAD : Kyou Fujibayashi, Youhei Sunohara
+  4693, 4692, 4690, // ef : Yuu Himura, Yuuko Amamiya, Kyosuke Tsutsumi
+  26939, 29849, 41960, 41961, 61553, 31006, // Inazuma Eleven : Shirou Fubuki, Ichirouta Kazemaru, Kyousuke Tsurugi, Takuto Shindou, Fei Rune, Terumi Afuro
+  40006, // Magia Record : Kyouko Sakura
+  30919, 35256, 35257, // Steins;Gate : Luka Urushibara, Rumiho Akiha, Moeka Kiryuu
+  1313, 3128, // Higurashi : Shion Sonozaki, Hanyuu Furude
+  8427, 10369, 10370, 10371, // THE iDOLM@STER : Azusa Miura, Chihaya Kisaragi, Ami Futami, Mami Futami
+  67731, 67733, 67735, 67737, // Senran Kagura : Yomi, Hikage, Mirai, Haruka
+  42735, 42736, 49927, 69385, // Neptunia : Compa, IF, Nepgear, Pururut
+  64315, // Devil Survivor 2 : Ronaldo Kuriki
+  73227, 73205, 65541, 65529, 65531, // Danganronpa : Nagito Komaeda, Chiaki Nanami, Byakuya Togami, Touko Fukawa, Aoi Asahina
+  44391, 44389, 88931, 88934, // God Eater : Soma Schicksal, Rindou Amamiya, Kouta Fujiki, Sakuya Tachibana
+  80899, // Grisaia : Amane Suou
+  180062, 180063, 180064, 180067, 180068, 180069, 180071, 180072, 180073, // Norn9 : Natsuhiko Azuma, Senri Ichinose, Itsuki Kagami, Ron Muroboshi, Sakuya Nijou, Heishi Otomaru, Akito Shukuri, Masamune Tooya, Kakeru Yuiga
+  16109, 16111, 20654, // Ace Attorney : Chihiro Ayasato, Mei Karuma, Keisuke Itonokogiri
+  152383, 152385, 152386, 152389, // Chain Chronicle : Kain, Marina, Pirika, Michidia
+  121149, 121150, // Granblue Fantasy : Eugen, Rosetta
+  127082, 158967, 158968, 158972, 158974, 158971, 158976, // Ikemen Sengoku : Hideyoshi Toyotomi, Mitsuhide Akechi, Mitsunari Ishida, Ieyasu Tokugawa, Kenshin Uesugi, Shingen Takeda, Sasuke Sarutobi
+  127100, 127103, 127104, 127107, 127109, 127110, 127106, // Elsword : Luciela R. Sourcream, Ciel, Ara Haan, Eve, Raven Cronwell, Elesis, Chung Seiker
+  126095, 126247, 126248, 127081, 143807, 143808, // IDOLiSH7 : Tamaki Yotsuba, Sougo Osaka, Nagi Rokuya, Tsumugi Takanashi, Momose Sunohara, Yukito Orikasa
+  125305, 125301, 125304, 140845, 205736, 140844, 211768, // Umamusume : Gold Ship, Daiwa Scarlet, Vodka, T.M. Opera O, Rice Shower, Symboli Rudolf, Haru Urara
+  122975, 121635, 121782, 122977, 122978, // Persona 5 : Yuusuke Kitagawa, Futaba Sakura, Gorou Akechi, Makoto Niijima, Haru Okumura
+  89828, 89829, // Ensemble Stars : Eichi Tenshouin, Rei Sakuma
+  31936, 31937, 64253, // Muv-Luv : Miki Tamase, Mikoto Yoroi, Kasumi Yashiro
+  192921, 16343, // The World Ends with You : Shou Minamimoto, Sanae Hanekoma
+  214697, 214705, 214708, 214703, 214707, // Seven Knights : Chris, Rachel, Vanessa, Jave, Spike
+  225067, 225068, 225069, 225072, 225073, 225074, 225075, 225076, // Scarlet Nexus : Hanabi Ichijo, Tsugumi Nazar, Gemma Garrison, Luka Travers, Shiden Ritter, Arashi Spring, Kyoka Eden, Kagero Donne
+  284159, 284163, // Cyberpunk : Maine, Rebecca
+  50121, 50327, 128898, 76164, 199309, 190373, // Trails of Cold Steel : Joshua Bright, Olivier Lenheim, Altina Orion, Rixia Mao, Giliath Osborne, Rufus Albarea
+  138307, 138299, 138300, 288076, // NieR:Automata : Pascal, Adam, Eve, Pod 042
 ]);
 const MAX_HEROES = 4, MAX_GOLD = 5, COLOR = 3, INK = 5;
 /**
@@ -113,7 +182,7 @@ function castTiers(cast) {
     if (i === 0 || hero(c)) t = 5;
     else if (c.role === 'MAIN') t = gold++ < MAX_GOLD ? 4 : 3;
     else if (c.role === 'SUPPORTING') { t = second < COLOR ? 3 : second < COLOR + INK ? 2 : 1; second++; }
-    out.set(c.id, t);
+    out.set(c.id, LEADS.has(c.id) ? Math.max(t, 4) : t);
   });
   return out;
 }
@@ -277,4 +346,4 @@ function groupAlbums(medias, groups = GROUPS) {
   return new Map(medias.map(m => [m.id, find(m.id)]));
 }
 
-module.exports = { TIERS, RULES, value, dayKey, HEROES, castTiers, draw, expectedValue, albumPrice, charges, dailyGenre, emptySave, isEmpty, cardInfo, cleanCards, addCard, takeCard, recycle, settle, groupAlbums };
+module.exports = { TIERS, RULES, value, dayKey, HEROES, LEADS, castTiers, draw, expectedValue, albumPrice, charges, dailyGenre, emptySave, isEmpty, cardInfo, cleanCards, addCard, takeCard, recycle, settle, groupAlbums };

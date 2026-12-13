@@ -25,6 +25,10 @@ test("raretés : importance dans la série", () => {
   // plusieurs héros dans un album, même classés secondaires par AniList
   const to = G.castTiers([{ id: 13701, role: 'MAIN', place: 0 }, { id: 1e7, role: 'MAIN', place: 1 }, { id: 13700, role: 'SUPPORTING', place: 6 }, { id: 13917, role: 'SUPPORTING', place: 7 }, { id: 1e7 + 1, role: 'SUPPORTING', place: 8 }]);
   assert.deepStrictEqual([13701, 13700, 13917, 1e7, 1e7 + 1].map(i => to.get(i)), [5, 5, 5, 4, 3]);
+  // animé tiré d'un jeu : groupe de Vesperia en « Mythique », Raven au moins « Légendaire »
+  const tv = G.castTiers([{ id: 33861, role: 'MAIN', place: 1 }, ...[15811, 15810, 15814, 15813, 15815].map((id, i) => ({ id, role: 'SUPPORTING', place: i + 2 }))]);
+  assert.deepStrictEqual([15811, 15810, 15814, 15813, 15815, 33861].map(i => tv.get(i)), [5, 5, 5, 5, 4, 4]);
+  assert.ok([...G.LEADS].every(i => !G.HEROES.has(i)));
   assert.strictEqual(G.castTiers([]).size, 0);
 });
 test('tirage : 5 cartes différentes, dernière carte garantie', () => {

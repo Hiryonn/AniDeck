@@ -197,7 +197,7 @@ async function viewOffer() {
 function viewRules() {
   const R = S.rules;
   $('#view').innerHTML = `<div class="text"><h1>Règles</h1>
-    <h2>Les raretés</h2><p>La rareté d'un personnage dépend de son importance dans sa série. Les héros sont en ${esc(tierName(5))} : un ou plusieurs par album, par exemple tout un petit groupe de même importance. Les autres personnages principaux sont en ${esc(tierName(4))} (5 au plus, les suivants en ${esc(tierName(3))}). Les 3 premiers secondaires sont en ${esc(tierName(3))}, les 5 suivants en ${esc(tierName(2))} et le reste en ${esc(tierName(1))}.</p>
+    <h2>Les raretés</h2><p>La rareté d'un personnage dépend de son importance dans sa série. Les héros sont en ${esc(tierName(5))} : un ou plusieurs par album, par exemple tout un petit groupe de même importance. Les autres personnages principaux sont en ${esc(tierName(4))} (5 au plus, les suivants en ${esc(tierName(3))}). Les 3 premiers secondaires sont en ${esc(tierName(3))}, les 5 suivants en ${esc(tierName(2))} et le reste en ${esc(tierName(1))}. Pour un animé tiré d'un jeu, les personnages importants dans le jeu montent aussi en rareté.</p>
     <table><tr><th>Rareté</th><th>Chance par carte</th><th>Éclats par doublon</th></tr>${S.tiers.map(t => `<tr><td><b class="c${t.id}">${'★'.repeat(t.id)} ${esc(t.name)}</b></td><td>${num(t.odds)} %</td><td>${t.value}</td></tr>`).join('')}</table>
     <p>La dernière carte d'un booster est toujours ${esc(tierName(R.lastMinTier))} ou mieux. Si un booster ne contient pas une rareté, la plus proche la remplace.</p>
     <h2>Les boosters</h2><p>Un booster gratuit revient toutes les ${R.rechargeMs / 3600000} heures, jusqu'à ${R.maxCharges} en réserve. Le booster du jour change de genre chaque jour.</p>
