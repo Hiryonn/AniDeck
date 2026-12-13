@@ -19,4 +19,5 @@ module.exports = [
   { ids: [21268, 21749] }, // Iron-Blooded Orphans
   { ids: [139274, 155158] }, // The Witch from Mercury
   { ids: [104454, 110178] }, // Isekai Quartet
+  { name: 'Black Rock Shooter', ids: [11285, 139303] }, // série de 2012 et Dawn Fall
 ];

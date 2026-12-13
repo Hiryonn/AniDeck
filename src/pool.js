@@ -7,6 +7,9 @@ const GROUPS = require('./albums');
 const anilist = require('./anilist');
 
 const BASE = require('../ressources/personnages.json');
+// Invités à ne pas mettre dans un album (Bobobo dans un épisode d'Assassination Classroom) :
+// identifiant du personnage -> animés où il est ignoré. S'il a sa propre série dans le jeu, il y reste.
+const GUESTS = require('../ressources/invites.json');
 const MAX_ADDED = 300; // animés ajoutés par un joueur
 const inBase = id => BASE.some(m => m.id === id);
 // full : distribution complète (avant la 1.0.3, on s'arrêtait à 15 personnages par animé)
@@ -29,7 +32,7 @@ function assemble(medias) {
   for (const core of [true, false]) for (const m of sorted) {
     const aid = albumOf.get(m.id);
     for (const [place, c] of m.characters.entries()) {
-      if (place < G.CORE !== core) continue;
+      if (place < G.CORE !== core || (GUESTS[c.id] || []).includes(m.id)) continue;
       const old = chars.get(c.id);
       if (old) {
         if (old.album === aid && !old.series.includes(m.id)) old.series.push(m.id);
