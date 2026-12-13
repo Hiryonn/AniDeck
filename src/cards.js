@@ -308,6 +308,7 @@ function settle(save, trades, uid) {
 }
 
 /* ------------------------------------ Albums ------------------------------------ */
+const CORE = 15; // personnages les plus importants d'un animé (AniList les donne dans l'ordre)
 /**
  * Regroupe les saisons d'une même série : liées dans AniList, ou au moins 3 personnages en commun et la moitié
  * du plus petit casting (un épisode croisé comme Isekai Quartet ne doit pas réunir des séries différentes).
@@ -331,12 +332,14 @@ function groupAlbums(medias, groups = GROUPS) {
     ids.forEach(id => tag.set(id, n));
     ids.slice(1).forEach(id => union(ids[0], id));
   });
-  const size = new Map(medias.map(m => [m.id, (m.characters || []).length]));
+  // les plus importants seulement : les figurants et les invités d'un épisode croisé fausseraient la comparaison
+  const core = new Map(medias.map(m => [m.id, (m.characters || []).slice(0, CORE)]));
+  const size = new Map(medias.map(m => [m.id, core.get(m.id).length]));
   const byChar = new Map();
   const shared = new Map();
   for (const m of medias) {
     for (const r of m.relations || []) if (parent.has(r)) union(m.id, r);
-    for (const c of m.characters || []) {
+    for (const c of core.get(m.id)) {
       for (const o of byChar.get(c.id) || []) {
         const k = o + ':' + m.id;
         shared.set(k, (shared.get(k) || 0) + 1);
@@ -348,4 +351,4 @@ function groupAlbums(medias, groups = GROUPS) {
   return new Map(medias.map(m => [m.id, find(m.id)]));
 }
 
-module.exports = { TIERS, RULES, value, dayKey, HEROES, LEADS, castTiers, draw, expectedValue, albumPrice, charges, dailyGenre, emptySave, isEmpty, cardInfo, cleanCards, addCard, takeCard, recycle, settle, groupAlbums };
+module.exports = { TIERS, RULES, value, dayKey, HEROES, LEADS, castTiers, draw, expectedValue, albumPrice, charges, dailyGenre, emptySave, isEmpty, cardInfo, cleanCards, addCard, takeCard, recycle, settle, groupAlbums, CORE };

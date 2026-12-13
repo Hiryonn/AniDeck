@@ -35,25 +35,40 @@ async function search(q) {
 }
 
 const LINKS = ['PREQUEL', 'SEQUEL', 'PARENT', 'SIDE_STORY', 'SUMMARY', 'ALTERNATIVE'];
-async function casts(ids) {
-  const out = [];
-  for (let i = 0; i < ids.length; i += 50) {
-    const d = await gql(`query ($ids: [Int]) { Page(perPage: 50) { media(id_in: $ids, type: ANIME) {
-      id title { romaji english } seasonYear startDate { year } genres isAdult coverImage { large }
-      relations { edges { relationType node { id } } }
-      characters(sort: [ROLE, RELEVANCE, ID], perPage: 15) { edges { role node { id name { full userPreferred } image { large } } } } } } }`, { ids: ids.slice(i, i + 50) });
-    for (const m of d.Page.media) {
-      out.push({
-        id: m.id, title: { romaji: m.title.romaji || '', english: m.title.english || '' }, year: m.seasonYear || (m.startDate && m.startDate.year) || null,
-        genres: m.genres || [], isAdult: !!m.isAdult, cover: (m.coverImage && m.coverImage.large) || '',
-        relations: ((m.relations && m.relations.edges) || []).filter(e => LINKS.includes(e.relationType)).map(e => e.node.id),
-        characters: ((m.characters && m.characters.edges) || [])
-          .filter(e => e.node && e.node.image && e.node.image.large && !/default\.jpg$/.test(e.node.image.large))
-          .map(e => ({ id: e.node.id, name: e.node.name.userPreferred || e.node.name.full || '', image: e.node.image.large, role: e.role })),
-      });
+const CAST = 'characters(sort: [ROLE, RELEVANCE, ID], page: $page, perPage: 25) { pageInfo { hasNextPage } edges { role node { id name { full userPreferred } image { large } } } }';
+const hasImage = c => !!c.image && !/default\.jpg$/.test(c.image);
+/** Animés avec toute leur distribution, les plus importants d'abord. pages : 25 personnages par page, au plus. */
+async function casts(ids, { pages = 8, onPage } = {}) {
+  const out = new Map();
+  const cast = m => ((m.characters && m.characters.edges) || []).filter(e => e.node)
+    .map(e => ({ id: e.node.id, name: e.node.name.userPreferred || e.node.name.full || '', image: (e.node.image && e.node.image.large) || '', role: e.role }));
+  for (let page = 1, todo = ids; page <= pages && todo.length; page++) {
+    const next = [];
+    for (let i = 0; i < todo.length; i += 50) {
+      const d = await gql(`query ($ids: [Int], $page: Int) { Page(perPage: 50) { media(id_in: $ids, type: ANIME) { id ${page > 1 ? '' : `
+        title { romaji english } seasonYear startDate { year } genres isAdult coverImage { large } relations { edges { relationType node { id } } }`} ${CAST} } } }`, { ids: todo.slice(i, i + 50), page });
+      for (const m of d.Page.media) {
+        if (page === 1) {
+          out.set(m.id, {
+            id: m.id, title: { romaji: m.title.romaji || '', english: m.title.english || '' }, year: m.seasonYear || (m.startDate && m.startDate.year) || null,
+            genres: m.genres || [], isAdult: !!m.isAdult, cover: (m.coverImage && m.coverImage.large) || '',
+            relations: ((m.relations && m.relations.edges) || []).filter(e => LINKS.includes(e.relationType)).map(e => e.node.id), characters: [],
+          });
+        }
+        out.get(m.id).characters.push(...cast(m));
+        if (m.characters && m.characters.pageInfo && m.characters.pageInfo.hasNextPage) next.push(m.id);
+      }
     }
+    if (onPage) onPage(page, next.length);
+    todo = next;
   }
-  return out;
+  for (const m of out.values()) {
+    const seen = new Set();
+    m.characters = m.characters.filter(c => !seen.has(c.id) && seen.add(c.id));
+    m.noImage = m.characters.filter(c => !hasImage(c)); // gardés à part, tools/ressources.js les compte
+    m.characters = m.characters.filter(hasImage);
+  }
+  return [...out.values()];
 }
 
 async function character(id) {

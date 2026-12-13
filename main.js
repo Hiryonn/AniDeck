@@ -78,7 +78,7 @@ function rebuild() {
 const gone = new Set();
 let fetching = false;
 async function fetchAdded() {
-  const ids = save.animes.filter(id => !added[id] && !pools.inBase(id) && !gone.has(id));
+  const ids = save.animes.filter(id => !(added[id] && added[id].full) && !pools.inBase(id) && !gone.has(id));
   if (fetching || !ids.length) return;
   fetching = true;
   try {

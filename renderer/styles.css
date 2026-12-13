@@ -119,3 +119,5 @@ button.card:hover:not(:disabled) { transform: translateY(-3px); } .card { transi
 dl { display: grid; grid-template-columns: 130px 1fr; gap: 6px 12px; } dt { color: var(--muted); } dd { margin: 0; white-space: pre-line; } .bio { white-space: pre-line; line-height: 1.6; }
 .toast { position: fixed; left: 50%; bottom: 26px; translate: -50% 0; z-index: 30; background: var(--text); color: var(--bg); padding: 11px 18px; border-radius: 6px; font-weight: 600; }
 @media (prefers-reduced-motion: reduce) { *, *::before { animation: none !important; transition: none !important; } }
+/* Grands albums (plus de 1 000 cartes) : les cartes hors de l'écran ne sont ni dessinées ni chargées */
+.grid .card { content-visibility: auto; }

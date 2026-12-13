@@ -1,6 +1,6 @@
 // Refait ressources/personnages.json : les animés vus dans la liste AniRate de ce PC (sans ceux seulement
 // prévus), avec leurs personnages et leurs titres français. Le jeu lit ce fichier et ne redemande rien à AniList.
-//   node tools/ressources.js             tout refaire (environ 2 minutes pour 1 200 animés)
+//   node tools/ressources.js             tout refaire (environ 4 minutes pour 1 200 animés)
 //   node tools/ressources.js --titres    seulement les titres français qui manquent
 'use strict';
 const fs = require('fs');
@@ -24,8 +24,9 @@ function write(medias) {
   if (!process.argv.includes('--titres')) {
     const list = JSON.parse(fs.readFileSync(path.join(process.env.APPDATA, 'AniRate', 'data', 'list.json'), 'utf8')).entries;
     const ids = Object.values(list).filter(e => e && e.id && e.status !== 'PLANNING').map(e => e.id);
-    medias = (await anilist.casts(ids)).filter(m => !m.isAdult && m.characters.length);
+    medias = (await anilist.casts(ids, { pages: 80 })).filter(m => !m.isAdult && m.characters.length);
     if (medias.length < ids.length * 0.9) throw new Error(`Seulement ${medias.length} animés reçus sur ${ids.length} : fichier gardé tel quel.`);
+    console.log(`${new Set(medias.flatMap(m => m.noImage.map(c => c.id))).size} personnages laissés de côté : pas d'image sur AniList`);
     for (const m of medias) m.fr = (old.get(m.id) || {}).fr;
     write(medias);
   }
