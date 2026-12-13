@@ -73,12 +73,11 @@ input { background: var(--panel); border: 1px solid var(--line); border-radius: 
 .torn .b-top { transform: translate(45%, -90%) rotate(24deg); opacity: 0; transition-timing-function: ease-out; } .torn .b-body { transform: translateY(45%); opacity: 0; transition-delay: .12s; }
 @keyframes wiggle { 25% { transform: rotate(-2deg); } 75% { transform: rotate(2deg); } }
 
-/* Cartes : la finition suit l'étape de fabrication */
+/* Cartes : image d'origine partout, la couleur du cadre et les reflets montrent la rareté */
 .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 16px; } .grid.small { grid-template-columns: repeat(auto-fill, minmax(108px, 1fr)); gap: 10px; }
 .card { --c: var(--t1); position: relative; display: block; width: 100%; aspect-ratio: 5/7; border-radius: 8px; overflow: hidden; background: #e9e4d8; border: 3px solid var(--c); color: #fff; }
 .card.t2 { --c: var(--t2); } .card.t3 { --c: var(--t3); } .card.t4 { --c: var(--t4); } .card.t5 { --c: var(--t5); }
 .art { position: absolute; inset: 0; background: center/cover; }
-.t1 .art { filter: grayscale(1) contrast(.75) brightness(1.25); } .t2 .art { filter: grayscale(.85) contrast(1.15); }
 .shine { position: absolute; inset: 0; pointer-events: none; }
 .t4 .shine { box-shadow: inset 0 0 0 3px #14130f, inset 0 0 0 5px var(--t4); }
 .t5 .shine { background: linear-gradient(115deg, transparent 30%, rgba(90, 169, 230, .5) 42%, rgba(239, 106, 90, .45) 50%, rgba(226, 171, 60, .5) 58%, transparent 70%) 0 0 / 250% 100%; mix-blend-mode: screen; animation: shine 5s ease-in-out infinite alternate; }
@@ -115,7 +114,7 @@ button.card:hover:not(:disabled) { transform: translateY(-3px); } .card { transi
 .flip.up.t4 .front { filter: drop-shadow(0 0 16px #e2ab3c); } .flip.up.t5 .front { filter: drop-shadow(0 0 24px #ef6a5a); }
 @keyframes deal { from { opacity: 0; translate: 0 60px; } }
 .sheet { display: grid; grid-template-columns: 260px minmax(0, 1fr); gap: 28px; width: min(900px, 100%); max-height: 100%; background: var(--panel); border-radius: 10px; padding: 26px; overflow: auto; }
-.sheet .card { cursor: default; transform: none !important; } .sheet .card .art { filter: none; } .sheet .btn { width: 100%; margin-top: 12px; text-align: center; }
+.sheet .card { cursor: default; transform: none !important; } .sheet .btn { width: 100%; margin-top: 12px; text-align: center; }
 .info { position: relative; } .info h1 { margin-top: 0; padding-right: 40px; } .close { position: absolute; right: 0; top: 0; width: 34px; height: 34px; text-align: center; border-radius: 6px; } .close:hover { background: var(--panel2); }
 dl { display: grid; grid-template-columns: 130px 1fr; gap: 6px 12px; } dt { color: var(--muted); } dd { margin: 0; white-space: pre-line; } .bio { white-space: pre-line; line-height: 1.6; }
 .toast { position: fixed; left: 50%; bottom: 26px; translate: -50% 0; z-index: 30; background: var(--text); color: var(--bg); padding: 11px 18px; border-radius: 6px; font-weight: 600; }
