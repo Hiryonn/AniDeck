@@ -15,12 +15,20 @@ h1 { font-size: 20px; margin: 0 0 10px; }
 input, select, button { font: inherit; color: var(--text); background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 7px 10px; }
 button { cursor: pointer; } button:hover { border-color: var(--blue); }
 :focus-visible { outline: 2px solid var(--blue); outline-offset: 1px; }
-#anime { width: 300px; } #name { width: 210px; }
+#name { width: 210px; }
+main { flex: 1; display: flex; min-height: 0; }
+aside { width: 290px; flex: none; display: flex; flex-direction: column; border-right: 1px solid var(--line); }
+aside > div:first-child { padding: 10px; display: grid; gap: 8px; } #anime { width: 100%; }
+#list { flex: 1; overflow: auto; padding: 0 6px 10px; }
+#list button { display: flex; gap: 8px; width: 100%; border: 0; background: none; text-align: left; padding: 7px 8px; }
+#list button:hover { background: var(--panel); } #list button[aria-current="true"] { background: var(--blue); color: #10202c; font-weight: 600; }
+#list span { flex: 1; } #list small { color: var(--muted); } #list [aria-current="true"] small { color: inherit; }
+.steps { display: flex; gap: 8px; } .steps button { flex: 1; } button:disabled { opacity: .4; cursor: default; }
 #save { background: var(--blue); color: #10202c; border-color: var(--blue); font-weight: 600; margin-left: auto; }
 label.check { display: flex; gap: 6px; align-items: center; } label.check input { width: 16px; height: 16px; }
 #info { color: var(--muted); margin: 10px 0 0; }
-#scroll { flex: 1; overflow: auto; }
-table { width: 100%; min-width: 1000px; border-collapse: collapse; table-layout: fixed; }
+#scroll { flex: 1; min-width: 0; overflow: auto; }
+table { width: 100%; min-width: 1020px; border-collapse: collapse; table-layout: fixed; }
 th { position: sticky; top: 0; z-index: 2; background: var(--panel); text-align: left; padding: 0; }
 th button { width: 100%; border: 0; border-radius: 0; background: none; text-align: left; font-weight: 600; padding: 10px 12px; }
 th span { display: block; padding: 10px 12px; }
@@ -43,8 +51,6 @@ td input { width: 100%; }
 <header>
   <h1>AniDeck : raretés des personnages</h1>
   <div class="tools">
-    <input id="anime" list="animes" placeholder="Animé…" aria-label="Filtrer par animé">
-    <datalist id="animes"></datalist>
     <input id="name" placeholder="Personnage…" aria-label="Chercher un personnage">
     <select id="tier" aria-label="Filtrer par rareté"><option value="0">Toutes les raretés</option></select>
     <label class="check"><input type="checkbox" id="only"> Mes corrections</label>
@@ -55,9 +61,17 @@ td input { width: 100%; }
   </div>
   <p id="info" role="status"></p>
 </header>
+<main>
+<aside>
+  <div>
+    <input id="anime" placeholder="Chercher un animé…" aria-label="Chercher un animé">
+    <div class="steps"><button id="prev">← Précédent</button><button id="next">Suivant →</button></div>
+  </div>
+  <nav id="list" aria-label="Animés"></nav>
+</aside>
 <div id="scroll">
   <table>
-    <colgroup><col style="width:84px"><col style="width:18%"><col style="width:22%"><col style="width:110px"><col style="width:440px"><col></colgroup>
+    <colgroup><col style="width:84px"><col style="width:17%"><col style="width:18%"><col style="width:105px"><col style="width:425px"><col></colgroup>
     <thead><tr>
       <th><span>Image</span></th>
       <th><button data-sort="name">Personnage</button></th>
@@ -69,6 +83,7 @@ td input { width: 100%; }
     <tbody id="rows"></tbody>
   </table>
 </div>
+</main>
 <img id="big" alt="">
 <script>
 'use strict';
@@ -80,11 +95,12 @@ const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;',
 const norm = s => String(s).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 const chars = DATA.chars.map(([id, name, image, role, album, serie, tier], order) => {
   const a = DATA.albums[album];
-  return { id, name, image, role, tier, order, album: a[0], serie, find: norm(name), anime: norm(a.join(' ') + ' ' + serie) };
+  return { id, name, image, role, tier, order, al: album, album: a[0], serie, find: norm(name), anime: norm(a.join(' ') + ' ' + serie) };
 });
 const byId = new Map(chars.map(c => [c.id, c]));
 let edits = {}; // id -> { tier, note }
 try { edits = JSON.parse(localStorage.getItem(KEY)) || {}; } catch {}
+let album = null; // animé choisi dans la liste
 let sort = 'album', dir = 1, view = [];
 
 const tierOf = c => (edits[c.id] && edits[c.id].tier) || c.tier;
@@ -102,10 +118,27 @@ const cmp = {
   role: (a, b) => Object.keys(ROLES).indexOf(a.role) - Object.keys(ROLES).indexOf(b.role) || a.album.localeCompare(b.album, 'fr'),
   tier: (a, b) => tierOf(a) - tierOf(b) || a.album.localeCompare(b.album, 'fr'),
 };
+const albums = DATA.albums.map((a, i) => ({ i, title: a[0], find: '', n: 0, ids: [] }));
+for (const c of chars) { const a = albums[c.al]; a.n++; a.ids.push(c.id); if (!a.find.includes(c.anime)) a.find += ' ' + c.anime; }
+albums.sort((a, b) => a.title.localeCompare(b.title, 'fr'));
+let shown = albums;
+function drawList() {
+  const q = norm($('anime').value.trim());
+  shown = albums.filter(a => !q || a.find.includes(q));
+  $('list').innerHTML = `<button data-al="" aria-current="${album === null}"><span>${q ? 'Tous les résultats' : 'Tous les animés'}</span></button>`
+    + shown.map(a => { const k = a.ids.filter(id => edits[id]).length; return `<button data-al="${a.i}" aria-current="${a.i === album}"><span>${esc(a.title)}</span><small>${k ? '✎ ' + k + ' / ' : ''}${a.n}</small></button>`; }).join('');
+  const at = shown.findIndex(a => a.i === album);
+  $('prev').disabled = at <= 0; $('next').disabled = at >= shown.length - 1;
+}
+function pick(i) {
+  album = i; $('name').value = ''; $('tier').value = '0'; $('only').checked = false; // un animé choisi se voit toujours en entier
+  refresh();
+  const b = $('list').querySelector('[aria-current="true"]'); if (b) b.scrollIntoView({ block: 'nearest' });
+}
 function refresh() {
   const anime = norm($('anime').value.trim()), name = norm($('name').value.trim()), t = +$('tier').value, only = $('only').checked;
-  const exact = anime && chars.some(c => norm(c.album) === anime); // un animé choisi dans la liste : lui seul
-  view = chars.filter(c => (!anime || (exact ? norm(c.album) === anime : c.anime.includes(anime))) && (!name || c.find.includes(name)) && (!t || tierOf(c) === t) && (!only || edits[c.id]));
+  drawList();
+  view = chars.filter(c => (album !== null ? c.al === album : !anime || c.anime.includes(anime)) && (!name || c.find.includes(name)) && (!t || tierOf(c) === t) && (!only || edits[c.id]));
   view.sort((a, b) => dir * cmp[sort](a, b));
   document.querySelectorAll('[data-sort]').forEach(b => {
     b.textContent = b.textContent.replace(/ [▲▼]$/, '') + (b.dataset.sort === sort ? (dir > 0 ? ' ▲' : ' ▼') : '');
@@ -120,7 +153,7 @@ function info() {
 function row(c) {
   const e = edits[c.id] || {}, now = tierOf(c);
   return `<tr data-id="${c.id}" class="${edits[c.id] ? 'changed' : ''}"><td><img loading="lazy" src="${esc(c.image)}" alt=""></td><td><div><b>${esc(c.name)}</b></div></td>`
-    + `<td><div><button class="link" data-album="${esc(c.album)}" title="Afficher seulement cet animé">${esc(c.album)}</button>${c.serie ? `<br><small>${esc(c.serie)}</small>` : ''}</div></td><td>${ROLES[c.role] || ''}</td>`
+    + `<td><div><button class="link" data-album="${c.al}" title="Afficher seulement cet animé">${esc(c.album)}</button>${c.serie ? `<br><small>${esc(c.serie)}</small>` : ''}</div></td><td>${ROLES[c.role] || ''}</td>`
     + `<td><div class="tiers">${TIERS.map((t, i) => `<button style="--c:var(--t${i + 1})" data-tier="${i + 1}" aria-pressed="${now === i + 1}" class="${c.tier === i + 1 && now !== c.tier ? 'was' : ''}">${t}</button>`).join('')}</div></td>`
     + `<td><input value="${esc(e.note || '')}" aria-label="Remarque sur ${esc(c.name)}"></td></tr>`;
 }
@@ -137,10 +170,10 @@ $('scroll').addEventListener('scroll', () => { $('big').style.display = 'none'; 
 addEventListener('resize', () => draw());
 $('rows').addEventListener('click', ev => {
   const b = ev.target.closest('button'); if (!b) return;
-  if (b.dataset.album) { $('anime').value = b.dataset.album; refresh(); return; }
+  if (b.dataset.album) { $('anime').value = ''; pick(+b.dataset.album); return; }
   const tr = b.closest('tr'), id = +tr.dataset.id, t = b.dataset.tier;
   set(id, { tier: +t });
-  tr.outerHTML = row(byId.get(id)); info();
+  tr.outerHTML = row(byId.get(id)); info(); drawList();
   document.querySelector(`tr[data-id="${id}"] [data-tier="${t}"]`).focus({ preventScroll: true });
 });
 $('rows').addEventListener('input', ev => {
@@ -160,9 +193,13 @@ document.querySelector('thead').addEventListener('click', ev => {
   if (k === sort) dir = -dir; else { sort = k; dir = k === 'tier' ? -1 : 1; }
   refresh();
 });
-for (const id of ['anime', 'name']) $(id).addEventListener('input', refresh);
+$('list').addEventListener('click', ev => { const b = ev.target.closest('button'); if (b) pick(b.dataset.al === '' ? null : +b.dataset.al); });
+const step = n => { const a = shown[shown.findIndex(x => x.i === album) + n]; if (a) pick(a.i); };
+$('prev').onclick = () => step(-1); $('next').onclick = () => step(1);
+$('anime').addEventListener('input', () => { album = null; refresh(); });
+$('name').addEventListener('input', refresh);
 for (const id of ['tier', 'only']) $(id).addEventListener('change', refresh);
-$('reset').onclick = () => { $('anime').value = $('name').value = ''; $('tier').value = '0'; $('only').checked = false; refresh(); };
+$('reset').onclick = () => { album = null; $('anime').value = $('name').value = ''; $('tier').value = '0'; $('only').checked = false; refresh(); };
 $('save').onclick = () => {
   const list = Object.entries(edits).map(([id, e]) => { const c = byId.get(+id); return { id: +id, name: c.name, anime: c.album, avant: TIERS[c.tier - 1], ...(e.tier ? { tier: e.tier, apres: TIERS[e.tier - 1] } : {}), ...(e.note ? { note: e.note } : {}) }; });
   if (!list.length) { $('info').textContent = 'Aucune correction à enregistrer : clique sur une rareté pour la changer.'; return; }
@@ -183,7 +220,6 @@ $('file').onchange = async ev => {
   } catch { $('info').textContent = "Ce fichier n'est pas un fichier de corrections d'AniDeck."; }
 };
 $('tier').insertAdjacentHTML('beforeend', TIERS.map((t, i) => `<option value="${i + 1}">${t}</option>`).join(''));
-$('animes').innerHTML = [...new Set(chars.map(c => c.album))].sort((a, b) => a.localeCompare(b, 'fr')).map(t => `<option value="${esc(t)}">`).join('');
 refresh();
 </script>
 </body>
