@@ -96,4 +96,4 @@ function cleanDescription(s) {
     .replace(/\n{3,}/g, '\n\n').trim();
 }
 
-module.exports = { setFetch, search, casts, character, cleanDescription };
+module.exports = { setFetch, gql, search, casts, character, cleanDescription };

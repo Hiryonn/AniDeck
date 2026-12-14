@@ -10,6 +10,7 @@ const G = require('./src/cards');
 const anilist = require('./src/anilist');
 const cloud = require('./src/cloud');
 const pools = require('./src/pool');
+const themes = require('./src/themes');
 const succes = require('./src/succes');
 const translate = require('./src/translate');
 const frtitles = require('./src/frtitles');
@@ -53,11 +54,13 @@ function stampTiers() { for (const c of Object.values(save.cards)) c.tier = tier
 function commit() {
   save.updatedAt = Date.now();
   stampTiers();
+  const done = G.completeAlbums(save, albumCounts());
   G.refreshShowcase(save, tierOf); // une carte échangée quitte la vitrine
   const fresh = succes.update(save, tierOf, albumCounts());
   writeJson(saveName(save.userId), save);
   succes.mirror(succes.launcherDir(), save.unlocked);
-  if (fresh.length) send('succes', fresh.map(a => a.name));
+  if (fresh.length) send('succes', fresh.map(a => `Succès débloqué : ${a.name}`));
+  if (done.length) send('succes', done.map(a => `Album complété : ${a.title} (+${a.gain} éclats)`));
   if (save.userId) { clearTimeout(pushTimer); pushTimer = setTimeout(pushNow, 10000); }
 }
 async function pushNow() {
@@ -69,7 +72,7 @@ async function pushNow() {
   onlineState = r.ok ? 'ok' : r.reason;
 }
 const ownedIn = id => albumChars(id).filter(c => save.cards[c.id]).length;
-const albumCounts = () => pool.albums.map(a => ({ owned: ownedIn(a.id), total: albumChars(a.id).length }));
+const albumCounts = () => pool.albums.map(a => ({ id: a.id, ids: a.ids, title: titleOf(a), cover: a.cover, owned: ownedIn(a.id), total: albumChars(a.id).length }));
 
 /* --------------------------------- Personnages --------------------------------- */
 function setPool(p) {
@@ -142,13 +145,7 @@ async function removeAlbum(albumId) {
 }
 
 /* ------------------------------------ Boosters ------------------------------------ */
-const bigGenres = () => {
-  const n = {};
-  const genres = new Map(pool.albums.map(a => [a.id, a.genres]));
-  for (const c of pool.chars) for (const g of genres.get(c.album) || []) n[g] = (n[g] || 0) + 1;
-  return Object.keys(n).filter(g => n[g] >= 40 && g !== 'Ecchi');
-};
-const genreChars = g => { const ids = new Set(pool.albums.filter(a => a.genres.includes(g)).map(a => a.id)); return pool.chars.filter(c => ids.has(c.album)); };
+const THEMES = themes.list(pools.BASE);
 const albumChars = id => byAlbum.get(id) || [];
 
 function openPack(kind, albumId) {
@@ -160,8 +157,8 @@ function openPack(kind, albumId) {
     save.charges.n--;
   } else if (kind === 'daily') {
     if (save.daily === G.dayKey()) throw new Error("Tu as déjà ouvert le booster du jour.");
-    const g = G.dailyGenre(G.dayKey(), bigGenres());
-    if (g) chars = genreChars(g);
+    const t = themes.daily(G.dayKey(), THEMES);
+    if (t) chars = themes.charsOf(t, pool.medias.values(), chars);
     minLast = R.dailyMinTier;
     save.daily = G.dayKey();
   } else if (kind === 'mix') price = R.mixPrice;
@@ -177,7 +174,10 @@ function openPack(kind, albumId) {
   const cards = G.draw(chars, rng, { minLast, sure });
   save.pity = cards.some(c => c.tier === 5) ? 0 : save.pity + 1;
   save.opened++;
-  const out = cards.map(({ series, ...c }) => ({ ...c, isNew: G.addCard(save, withAlbum(c)) }));
+  const out = cards.map(({ series, ...c }) => {
+    const x = { ...c, ...(rng() * 100 < R.holo ? { holo: 1 } : {}) };
+    return { ...x, isNew: G.addCard(save, withAlbum(x)) };
+  });
   commit();
   ednidLink.addStat('anideck_opened', 1).catch(() => {});
   return { cards: out, state: state() };
@@ -217,6 +217,8 @@ async function doSync() {
     if (save.userId) save = loadSave(null);
   }
   rebuild();
+  // totaux du classement et défis d'album : calculés aussi pour une collection d'avant la 1.1
+  if ((pulled || !uid) && !G.isEmpty(save) && G.cleanShowcase(save.showcase).owned !== Object.keys(save.cards).length) commit();
   if (uid && onlineState === 'ok') await syncTrades();
   send('state', state());
   fetchAdded();
@@ -253,13 +255,14 @@ const ONLINE_ERR = {
 const must = r => { if (!r.ok) throw new Error(ONLINE_ERR[r.reason] || `Le serveur a refusé : ${r.error || 'erreur inconnue'}`); return r; };
 
 async function offerTrade(to, giveIds, wantCards) {
-  const ids = [...new Set((giveIds || []).map(Number))];
-  if (!ids.length || ids.length > 5 || (wantCards || []).length > 5) throw new Error('Choisis entre 1 et 5 cartes à donner.');
+  // give : identifiants, ou { id, holo } pour choisir l'exemplaire brillant
+  const give = [...new Map((giveIds || []).map(x => { const id = Math.trunc(+(x && x.id) || +x), holo = !!(x && x.holo); return [id + ':' + holo, { id, holo }]; })).values()];
+  if (!give.length || give.length > 5 || (wantCards || []).length > 5) throw new Error('Choisis entre 1 et 5 cartes à donner.');
   if (!cloud.usable(account)) must({ ok: false, reason: 'no-account' });
   must(await cloud.trades(account)); // serveur prêt, avant de mettre les cartes de côté
-  if (ids.some(id => !save.cards[id])) throw new Error("Tu n'as plus une de ces cartes.");
-  const t = { id: crypto.randomUUID(), to, give: ids.map(id => G.cardInfo({ ...save.cards[id], tier: tierOf(id) })), want: (wantCards || []).map(G.cardInfo) };
-  ids.forEach(id => G.takeCard(save, id));
+  if (give.some(c => !G.has(save, c))) throw new Error("Tu n'as plus une de ces cartes.");
+  const t = { id: crypto.randomUUID(), to, give: give.map(c => G.oneCard({ ...save.cards[c.id], tier: tierOf(c.id) }, c.holo)), want: (wantCards || []).map(c => G.oneCard(c, c.holo)) };
+  give.forEach(c => G.takeCard(save, c.id, c.holo));
   save.escrow[t.id] = { give: t.give, at: Date.now() };
   commit();
   const r = await cloud.createTrade(account, t);
@@ -276,7 +279,7 @@ async function offerTrade(to, giveIds, wantCards) {
 async function answerTrade(id, answer) {
   const t = tradeRows.find(x => x.id === id);
   if (!t) throw new Error('Cet échange est introuvable.');
-  if (answer === 'accepted' && t.want.some(c => !save.cards[c.id])) throw new Error("Tu n'as pas toutes les cartes demandées.");
+  if (answer === 'accepted' && t.want.some(c => !G.has(save, c))) throw new Error("Tu n'as pas toutes les cartes demandées.");
   const r = await cloud.answerTrade(account, id, answer);
   await syncTrades();
   must(r);
@@ -292,8 +295,21 @@ function setShowcase(ids, title) {
 async function friendShowcases() {
   const f = must(await cloud.friends(account)).rows;
   const r = must(await cloud.showcases(account, f.map(p => p.id))).rows;
-  return f.filter(p => r.has(p.id)).map(p => { const s = r.get(p.id); return { ...p, showcase: { ...s, cards: s.cards.map(c => c && { ...c, tier: (byId.get(c.id) || c).tier }) } }; });
+  return f.filter(p => r.has(p.id) && r.get(p.id).cards.some(Boolean)).map(p => { const s = r.get(p.id); return { ...p, showcase: { ...s, cards: s.cards.map(c => c && { ...c, tier: (byId.get(c.id) || c).tier }) } }; });
 }
+// Tant que la fonction SQL n'existe pas : soi et ses amis seulement
+async function ranking() {
+  let r = await cloud.ranking(account), all = r.ok;
+  if (!r.ok && r.reason === 'missing-table') {
+    const f = must(await cloud.friends(account)).rows;
+    const s = must(await cloud.showcases(account, f.map(p => p.id))).rows;
+    r = { ok: true, rows: f.filter(p => s.has(p.id)).map(p => ({ ...p, ...s.get(p.id) })) };
+  }
+  const me = { name: myName() || 'Moi', avatar: (account && account.user && account.user.avatarUrl) || '', ...save.showcase, id: save.userId, me: true };
+  const rows = [...must(r).rows.filter(p => p.id !== save.userId), me].filter(p => p.owned);
+  return { all, rows: rows.map(({ id, name, avatar, owned, top, holo, albums, me: m }) => ({ id, name, avatar, owned, top, holo, albums, me: !!m })) };
+}
+const myName = () => (save.userId && account && account.user && (account.user.displayName || account.user.username)) || '';
 async function copyShowcase(r) {
   const [w, h] = win.getContentSize();
   const n = k => Math.round(Number(r && r[k]) || 0);
@@ -307,15 +323,15 @@ async function copyShowcase(r) {
 /* -------------------------------------- IPC -------------------------------------- */
 function state() {
   const c = G.charges(save.charges);
-  const daily = G.dailyGenre(G.dayKey(), bigGenres());
+  const daily = themes.daily(G.dayKey(), THEMES);
   return {
     version: app.getVersion(), tiers: G.TIERS, rules: G.RULES, online: onlineState, signedIn: !!save.userId,
     total: pool.chars.length,
-    albums: pool.albums.map(a => { const l = albumChars(a.id); return { id: a.id, title: titleOf(a), cover: a.cover, year: a.year, genres: a.genres, size: l.length, have: ownedIn(a.id), removable: removable(a), price: l.length >= G.RULES.packSize ? G.albumPrice(l) : 0 }; }),
-    save: { cards: Object.values(save.cards).map(x => ({ ...x, tier: tierOf(x.id) })), shards: save.shards, opened: save.opened, pity: save.pity, reset: !!save.since && !save.opened, showcase: save.showcase },
-    me: (save.userId && account && account.user && (account.user.displayName || account.user.display_name || account.user.username)) || '',
+    albums: pool.albums.map(a => { const l = albumChars(a.id); return { id: a.id, title: titleOf(a), cover: a.cover, year: a.year, genres: a.genres, size: l.length, have: ownedIn(a.id), removable: removable(a), reward: G.albumReward(l.length), done: a.ids.some(id => save.completed[id]), price: l.length >= G.RULES.packSize ? G.albumPrice(l) : 0 }; }),
+    save: { cards: Object.values(save.cards).map(x => ({ ...x, tier: tierOf(x.id), spare: G.spare(x) })), shards: save.shards, opened: save.opened, pity: save.pity, reset: !!save.since && !save.opened, showcase: save.showcase },
+    me: myName(),
     charges: { n: c.n, next: c.n >= G.RULES.maxCharges ? null : c.at + G.RULES.rechargeMs },
-    daily: { genre: daily, done: save.daily === G.dayKey() },
+    daily: { theme: daily, done: save.daily === G.dayKey() },
   };
 }
 // Fiches déjà ouvertes : gardées sur le PC, rien n'est redemandé à AniList
@@ -363,6 +379,7 @@ function registerIpc() {
   handle('showcase:set', setShowcase);
   handle('showcase:friends', friendShowcases);
   handle('showcase:copy', copyShowcase);
+  handle('ranking', ranking);
   handle('album', id => albumChars(+id).map(({ series, ...c }) => c));
   handle('animes:search', searchAnimes);
   handle('animes:add', addAnime);

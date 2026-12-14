@@ -15,7 +15,7 @@ const ROLE = { MAIN: 'Principal', SUPPORTING: 'Secondaire', BACKGROUND: 'Figuran
 
 let S = null; // état envoyé par main.js
 let owned = new Map(); // id -> carte possédée
-const V = { view: 'packs', album: null, q: '', tier: 0, dup: false, aq: '', found: null, max: 120, friend: null, give: [], want: [], friendCards: null };
+const V = { view: 'packs', album: null, q: '', tier: 0, dup: false, holo: false, rank: 'albums', aq: '', found: null, max: 120, friend: null, give: [], want: [], friendCards: null };
 
 function setState(s) {
   S = s;
@@ -38,10 +38,10 @@ const tierName = t => S.tiers[t - 1].name;
 
 /* ------------------------------------- Cartes ------------------------------------- */
 function cardHtml(c, { count = 0, locked = false, attr = '', badge = '' } = {}) {
-  return `<button class="card t${c.tier} ${locked ? 'locked' : ''}" ${attr} title="${esc(locked ? 'Pas encore obtenue' : `${c.name} · ${tierName(c.tier)}`)}">
-    <span class="art" style="${bg(c.image)}"></span><span class="shine"></span>
+  return `<button class="card t${c.tier} ${locked ? 'locked' : ''} ${c.holo ? 'holo' : ''}" ${attr} title="${esc(locked ? 'Pas encore obtenue' : `${c.name} · ${tierName(c.tier)}${c.holo ? ' brillante' : ''}`)}">
+    <span class="art" style="${bg(c.image)}"></span><span class="shine"></span>${c.holo ? '<span class="foil"></span>' : ''}
     ${count > 1 ? `<span class="count">×${count}</span>` : ''}${badge}
-    <span class="plate"><b>${esc(c.name)}</b><small>${'★'.repeat(c.tier)} ${esc(tierName(c.tier))}</small></span></button>`;
+    <span class="plate"><b>${esc(c.name)}</b><small>${c.holo ? `✦ ${esc(tierName(c.tier))} brillante` : `${'★'.repeat(c.tier)} ${esc(tierName(c.tier))}`}</small></span></button>`;
 }
 
 /* ------------------------------------- Vues ------------------------------------- */
@@ -49,7 +49,7 @@ function go(v, extra = {}) { Object.assign(V, { view: v, album: null }, extra); 
 function render() {
   if (drawn || $('.flip:not(.up)')) return; // la page derrière montrerait déjà les cartes du booster
   document.querySelectorAll('nav [data-go]').forEach(b => b.classList.toggle('on', b.dataset.go === V.view));
-  ({ packs: viewPacks, cards: viewCards, albums: V.album ? viewAlbum : viewAlbums, showcase: viewShowcase, trades: viewTrades, rules: viewRules })[V.view]();
+  ({ packs: viewPacks, cards: viewCards, albums: V.album ? viewAlbum : viewAlbums, showcase: viewShowcase, trades: viewTrades, ranking: viewRanking, rules: viewRules })[V.view]();
 }
 
 /* Sachets dessinés en CSS et SVG. Celui d'un album montre l'affiche de la série. */
@@ -64,11 +64,12 @@ function boosterHtml(kind, title, cover = '') {
     <span class="b-brand">Ani<b>Deck</b></span>${EMBLEM[kind] ? `<svg viewBox="-70 -70 140 140" aria-hidden="true">${EMBLEM[kind]}</svg>` : ''}
     <span class="b-name">${esc(title)}</span><span class="b-count">${S.rules.packSize} cartes</span></span></span>`;
 }
-const boosterTitle = (kind, album) => kind === 'free' ? 'Casting' : kind === 'mix' ? 'Séance bonus' : kind === 'daily' ? (S.daily.genre ? genre(S.daily.genre) : 'Surprise') : (S.albums.find(a => a.id === +album) || { title: '' }).title;
+const boosterTitle = (kind, album) => kind === 'free' ? 'Casting' : kind === 'mix' ? 'Séance bonus' : kind === 'daily' ? (S.daily.theme ? genre(S.daily.theme.name) : 'Surprise') : (S.albums.find(a => a.id === +album) || { title: '' }).title;
 function packHtml(kind, sub, button, disabled) {
   return `<div class="pack"><button class="b-open" data-open="${kind}" tabindex="-1" aria-hidden="true" ${disabled ? 'disabled' : ''}>${boosterHtml(kind, boosterTitle(kind))}</button>
     <p>${sub}</p><button class="btn main" data-open="${kind}" ${disabled ? 'disabled' : ''}>${button}</button></div>`;
 }
+const THEME = { studio: 'le studio', season: 'la saison', genre: 'le genre', decade: 'les' };
 function viewPacks() {
   const c = S.charges, R = S.rules;
   const left = R.pity - S.save.pity;
@@ -76,7 +77,7 @@ function viewPacks() {
     ${S.save.reset ? '<p class="note"><b>Nouveau départ pour tout le monde.</b> Les raretés ont été refaites et il y a bien plus de personnages : toutes les collections repartent de zéro. Tes succès et les animés que tu as ajoutés sont gardés, et ta réserve de boosters est pleine.</p>' : ''}
     <div class="packs">
       ${packHtml('free', `<b>${c.n} / ${R.maxCharges}</b> boosters gratuits<br><span id="next"></span>`, 'Ouvrir', !c.n)}
-      ${packHtml('daily', `Booster du jour, gratuit.<br>Une carte ${esc(tierName(R.dailyMinTier))} ou mieux est garantie.`, S.daily.done ? 'Déjà ouvert, reviens demain' : 'Ouvrir', S.daily.done)}
+      ${packHtml('daily', `Booster du jour, gratuit${S.daily.theme ? `.<br>Thème : ${THEME[S.daily.theme.kind]} <b>${esc(genre(S.daily.theme.name))}</b>` : ''}.<br>Une carte ${esc(tierName(R.dailyMinTier))} ou mieux est garantie.`, S.daily.done ? 'Déjà ouvert, reviens demain' : 'Ouvrir', S.daily.done)}
       ${packHtml('mix', `Tous les personnages.<br>Pour jouer sans attendre.`, `Ouvrir pour ${R.mixPrice} éclats`, S.save.shards < R.mixPrice)}
     </div>
     <p class="sub">Carte ${esc(tierName(5))} garantie dans ${left > 1 ? `${left} boosters au plus` : 'le prochain booster'} (boosters d'album non compris). Pour viser une série précise, ouvre son <a data-go="albums">album</a>.</p>`;
@@ -94,10 +95,10 @@ setInterval(tick, 15000);
 
 const tierBar = () => `<div class="seg">${[{ id: 0, name: 'Toutes' }, ...S.tiers].map(t => `<button class="${V.tier === t.id ? 'on' : ''}" data-tier="${t.id}">${esc(t.name)}</button>`).join('')}</div>`;
 function viewCards() {
-  const dups = S.save.cards.filter(c => c.n > 1);
-  const gain = dups.reduce((n, c) => n + (c.n - 1) * S.tiers[c.tier - 1].value, 0);
+  const gain = S.save.cards.reduce((n, c) => n + c.spare * S.tiers[c.tier - 1].value, 0);
   $('#view').innerHTML = `<h1>Collection</h1><p class="sub">${plural(S.save.cards.length, 'personnage')} sur ${num(S.total)}.</p>
     <div class="tools"><input id="q" placeholder="Chercher un personnage ou un animé…" value="${esc(V.q)}">${tierBar()}
+      <button class="btn ${V.holo ? 'on' : ''}" data-holo aria-pressed="${V.holo}">Brillantes</button>
       <button class="btn ${V.dup ? 'on' : ''}" data-dup>Doublons</button>
       <button class="btn main" data-recycle ${gain ? '' : 'disabled'}>Recycler les doublons${gain ? ` (+${num(gain)})` : ''}</button></div><div id="list"></div>`;
   $('#q').oninput = e => { V.q = e.target.value; drawCards(); };
@@ -106,7 +107,7 @@ function viewCards() {
 const matches = (c, q) => !q || `${c.name} ${c.albumTitle}`.toLowerCase().includes(q.trim().toLowerCase());
 const byRarity = (a, b) => b.tier - a.tier || a.name.localeCompare(b.name, 'fr');
 function drawCards() {
-  const rows = S.save.cards.filter(c => (!V.tier || c.tier === V.tier) && (!V.dup || c.n > 1) && matches(c, V.q)).sort(byRarity);
+  const rows = S.save.cards.filter(c => (!V.tier || c.tier === V.tier) && (!V.dup || c.n > 1) && (!V.holo || c.holo) && matches(c, V.q)).sort(byRarity);
   $('#list').innerHTML = rows.length ? `<div class="grid">${rows.map(c => cardHtml(c, { count: c.n, attr: `data-card="${c.id}"` })).join('')}</div>`
     : `<div class="empty">${S.save.cards.length ? 'Aucune carte ne correspond.' : 'Ta collection est vide. <a data-go="packs">Ouvre ton premier booster</a>.'}</div>`;
 }
@@ -140,7 +141,7 @@ function drawFound() {
 function drawAlbums() {
   const rows = S.albums.filter(a => a.size && a.title.toLowerCase().includes(V.aq.trim().toLowerCase()))
     .sort((a, b) => b.have / b.size - a.have / a.size || a.title.localeCompare(b.title, 'fr'));
-  $('#list').innerHTML = rows.length ? `<div class="albums">${rows.slice(0, V.max).map(a => { const n = a.have; return `<button class="album ${n === a.size ? 'full' : ''}" data-album-open="${a.id}"><span class="cover" style="${bg(a.cover)}"></span><span><b>${esc(a.title)}</b><small>${n} / ${a.size}</small><span class="bar"><i style="width:${(n / a.size) * 100}%"></i></span></span></button>`; }).join('')}</div>${rows.length > V.max ? `<p class="more"><button class="btn" data-more>Afficher plus d'albums (${num(rows.length - V.max)})</button></p>` : ''}` : '<div class="empty">Aucun de tes albums ne correspond. Clique sur « Chercher dans tous les animés » pour l\'ajouter.</div>';
+  $('#list').innerHTML = rows.length ? `<div class="albums">${rows.slice(0, V.max).map(a => { const n = a.have; return `<button class="album ${n === a.size ? 'full' : ''}" data-album-open="${a.id}"><span class="cover" style="${bg(a.cover)}"></span><span><b>${esc(a.title)}</b><small>${n} / ${a.size}${a.done ? ' · Défi réussi ✓' : a.reward ? ` · Défi : +${num(a.reward)} éclats` : ''}</small><span class="bar"><i style="width:${(n / a.size) * 100}%"></i></span></span></button>`; }).join('')}</div>${rows.length > V.max ? `<p class="more"><button class="btn" data-more>Afficher plus d'albums (${num(rows.length - V.max)})</button></p>` : ''}` : '<div class="empty">Aucun de tes albums ne correspond. Clique sur « Chercher dans tous les animés » pour l\'ajouter.</div>';
 }
 async function viewAlbum() {
   const a = S.albums.find(x => x.id === V.album);
@@ -149,9 +150,9 @@ async function viewAlbum() {
   if (!r || V.view !== 'albums' || V.album !== a.id) return;
   const list = r.sort(byRarity);
   const n = list.filter(c => owned.has(c.id)).length;
-  $('#view').innerHTML = `<button class="btn" data-go="albums">← Tous les albums</button><div class="album-head">${a.price ? boosterHtml('album', a.title, a.cover) : ''}<div><h1>${esc(a.title)}</h1><p class="sub">${n} / ${a.size} · ${a.genres.map(genre).map(esc).join(', ')}</p>
+  $('#view').innerHTML = `<button class="btn" data-go="albums">← Tous les albums</button><div class="album-head">${a.price ? boosterHtml('album', a.title, a.cover) : ''}<div><h1>${esc(a.title)}</h1><p class="sub">${n} / ${a.size} · ${a.genres.map(genre).map(esc).join(', ')}</p>${a.done ? '<p class="c4"><b>Défi réussi : badge gagné pour ta vitrine</b></p>' : a.reward ? `<p>Défi : complète l'album pour gagner <b>${num(a.reward)} éclats</b> et un badge dans ta vitrine.</p>` : ''}
     ${a.price ? `<div class="tools"><button class="btn main" data-open="album" data-album="${a.id}" ${S.save.shards < a.price ? 'disabled' : ''}>Ouvrir un booster de cet album (${num(a.price)} éclats)</button>${a.removable ? `<button class="btn" data-remove="${a.id}">Retirer cet album</button>` : ''}</div>` : a.removable ? `<div class="tools"><button class="btn" data-remove="${a.id}">Retirer cet album</button></div>` : ''}</div></div>
-    <div class="grid">${list.map(c => { const o = owned.get(c.id); return cardHtml(c, { count: o ? o.n : 0, locked: !o, attr: o ? `data-card="${c.id}"` : 'disabled' }); }).join('')}</div>`;
+    <div class="grid">${list.map(c => { const o = owned.get(c.id); return cardHtml({ ...c, holo: o && o.holo }, { count: o ? o.n : 0, locked: !o, attr: o ? `data-card="${c.id}"` : 'disabled' }); }).join('')}</div>`;
 }
 
 /* ------------------------------------ Échanges ------------------------------------ */
@@ -165,7 +166,7 @@ async function viewTrades() {
   if (tok !== tradeToken || V.view !== 'trades' || !$('#tr')) return;
   if (!t.ok || !f.ok) { $('#tr').innerHTML = `<div class="empty"><h2>Échanges indisponibles</h2><p>${esc(t.error || f.error)}</p></div>`; return; }
   const st = { accepted: 'Accepté', declined: 'Refusé', cancelled: 'Annulé' };
-  const cards = l => (l.length ? l.map(c => esc(c.name)).join(', ') : 'rien (cadeau)');
+  const cards = l => (l.length ? l.map(c => esc(c.name) + (c.holo ? ' ✦ brillante' : '')).join(', ') : 'rien (cadeau)');
   const row = x => `<div class="trade"><span class="av" style="${bg(x.other.avatar)}">${x.other.avatar ? '' : esc(x.other.name[0])}</span>
     <div class="grow"><b>${esc(x.other.name)}</b><div>${x.mine ? 'Tu donnes' : 'Tu reçois'} : ${cards(x.give)}</div><div>${x.mine ? 'Tu reçois' : 'Tu donnes'} : ${cards(x.want)}</div></div>
     ${x.status !== 'pending' ? `<span class="sub">${st[x.status]}</span>` : x.mine ? `<button class="btn" data-answer="cancelled" data-id="${x.id}">Annuler</button>` : `<button class="btn" data-answer="declined" data-id="${x.id}">Refuser</button><button class="btn main" data-answer="accepted" data-id="${x.id}">Accepter</button>`}</div>`;
@@ -175,6 +176,8 @@ async function viewTrades() {
     <h2>Mes amis</h2>${f.data.length ? `<div class="friends">${f.data.map(p => `<button class="album" data-friend="${esc(p.id)}" data-name="${esc(p.name)}"><span class="av" style="${bg(p.avatar)}">${p.avatar ? '' : esc(p.name[0])}</span><span><b>${esc(p.name)}</b><small>Proposer un échange</small></span></button>`).join('')}</div>` : '<div class="empty">Ajoute des amis dans Midcord pour échanger avec eux.</div>'}
     ${past.length ? `<h2>Terminés</h2>${past.map(row).join('')}` : ''}`;
 }
+// Exemplaires normaux et brillants d'un même personnage : deux cartes à choisir séparément
+const variants = list => list.flatMap(c => [{ ...c, n: c.n - (c.holo || 0), holo: 0, key: `${c.id}` }, { ...c, n: c.holo || 0, holo: 1, key: `${c.id}h` }]).filter(c => c.n > 0);
 async function viewOffer() {
   const f = V.friend;
   if (!V.friendCards) {
@@ -184,7 +187,7 @@ async function viewOffer() {
     if (!r) { V.friend = null; return render(); }
     V.friendCards = r;
   }
-  const side = (list, sel, key) => (list.length ? `<div class="grid small">${list.slice().sort(byRarity).map(c => cardHtml(c, { count: c.n, attr: `data-pick="${key}" data-id="${c.id}" aria-pressed="${sel.includes(c.id)}"`, badge: sel.includes(c.id) ? '<span class="picked">✓</span>' : '' })).join('')}</div>` : `<div class="empty">${key === 'want' && !V.friendCards.plays ? `${esc(f.name)} ne joue pas encore à AniDeck. Tu peux quand même lui offrir une carte.` : 'Aucune carte.'}</div>`);
+  const side = (list, sel, key) => (list.length ? `<div class="grid small">${variants(list).sort(byRarity).map(c => cardHtml(c, { count: c.n, attr: `data-pick="${key}" data-id="${c.key}" aria-pressed="${sel.includes(c.key)}"`, badge: sel.includes(c.key) ? '<span class="picked">✓</span>' : '' })).join('')}</div>` : `<div class="empty">${key === 'want' && !V.friendCards.plays ? `${esc(f.name)} ne joue pas encore à AniDeck. Tu peux quand même lui offrir une carte.` : 'Aucune carte.'}</div>`);
   const top = $('#view').scrollTop;
   const inner = [...document.querySelectorAll('.side')].map(x => x.scrollTop);
   $('#view').innerHTML = `<button class="btn" data-friend-back>← Retour</button><h1>Échange avec ${esc(f.name)}</h1>
@@ -200,7 +203,7 @@ async function viewOffer() {
 function showcaseHtml(s, name, mine) {
   const cell = (c, i) => (c ? `<div class="slot">${cardHtml(c, { attr: mine ? `data-slot="${i}" aria-label="Changer ${esc(c.name)}"` : 'tabindex="-1"' })}</div>`
     : `<div class="slot">${mine ? `<button class="hole" data-slot="${i}" aria-label="Choisir une carte">+</button>` : ''}</div>`);
-  return `<div class="vitrine" ${mine ? 'id="mine"' : ''}><div class="v-head"><div class="grow"><h2>${esc(s.title || 'Mes personnages préférés')}</h2><span>${esc([name, plural(s.owned, 'personnage'), `${plural(s.top, tierName(5))}`].filter(Boolean).join(' · '))}</span></div><span class="v-brand">Ani<b>Deck</b></span></div>
+  return `<div class="vitrine" ${mine ? 'id="mine"' : ''}><div class="v-head"><div class="grow"><h2>${esc(s.title || 'Mes personnages préférés')}</h2><span>${esc([name, plural(s.owned, 'personnage'), s.top ? plural(s.top, tierName(5)) : '', s.holo ? plural(s.holo, 'brillante') : '', s.albums ? `${num(s.albums)} album${s.albums > 1 ? 's' : ''} complet${s.albums > 1 ? 's' : ''}` : ''].filter(Boolean).join(' · '))}</span></div>${s.badges.length ? `<span class="v-badges">${s.badges.map(b => `<i style="${bg(b.cover)}" title="${esc(`Album complet : ${b.title}`)}"></i>`).join('')}</span>` : ''}<span class="v-brand">Ani<b>Deck</b></span></div>
     <div class="v-cards">${s.cards.map(cell).join('')}</div></div>`;
 }
 let showToken = 0;
@@ -256,13 +259,33 @@ async function copyImage(b) {
   if (ok) toast('Image copiée : colle-la dans Midcord avec Ctrl+V');
 }
 
+/* ------------------------------------ Classement ------------------------------------ */
+let rankToken = 0;
+async function viewRanking() {
+  const tok = ++rankToken, KEYS = { albums: 'Albums complets', top: `Cartes ${tierName(5)}s` };
+  $('#view').innerHTML = `<h1>Classement</h1><p class="sub" id="rs">Les meilleurs collectionneurs.</p><div class="tools"><div class="seg">${Object.entries(KEYS).map(([k, t]) => `<button class="${V.rank === k ? 'on' : ''}" data-rank="${k}">${esc(t)}</button>`).join('')}</div></div><div id="rk"><div class="loader"></div></div>`;
+  if (!S.signedIn) { $('#rk').innerHTML = '<div class="empty">Connecte-toi au launcher Ednid Factory pour voir le classement.</div>'; return; }
+  const r = await api.ranking();
+  if (tok !== rankToken || V.view !== 'ranking') return;
+  if (!r.ok) { $('#rk').innerHTML = `<div class="empty">${esc(r.error)}</div>`; return; }
+  $('#rs').textContent = r.data.all ? 'Toi, tes amis et les joueurs dont le profil Ednid est public.' : 'Toi et tes amis Midcord.';
+  const k = V.rank, rows = r.data.rows.sort((a, b) => b[k] - a[k] || b.owned - a.owned || a.name.localeCompare(b.name, 'fr'));
+  let place = 0;
+  $('#rk').innerHTML = rows.length ? `<ol class="rank">${rows.map((p, i) => {
+    if (!i || rows[i - 1][k] !== p[k]) place = i + 1; // égalité : même place
+    return `<li class="p${place} ${p.me ? 'me' : ''}"><b class="pos">${place}</b><span class="av" style="${bg(p.avatar)}">${p.avatar ? '' : esc(p.name[0])}</span><span class="grow"><b>${esc(p.name)}${p.me ? ' (toi)' : ''}</b><small>${esc([plural(p.owned, 'personnage'), k === 'albums' ? plural(p.top, tierName(5)) : plural(p.albums, 'album') + (p.albums > 1 ? ' complets' : ' complet'), p.holo ? plural(p.holo, 'brillante') : ''].filter(Boolean).join(' · '))}</small></span><b class="score">${num(p[k])}</b></li>`;
+  }).join('')}</ol>` : '<div class="empty">Personne n\'a encore de cartes. <a data-go="packs">Ouvre un booster</a> pour prendre la tête.</div>';
+}
+
 function viewRules() {
   const R = S.rules;
   $('#view').innerHTML = `<div class="text"><h1>Règles</h1>
     <h2>Les raretés</h2><p>La rareté d'un personnage dépend de son importance dans sa série. Les héros sont en ${esc(tierName(5))} : un ou plusieurs par album, par exemple tout un petit groupe de même importance. Les autres personnages principaux sont en ${esc(tierName(4))} (5 au plus, les suivants en ${esc(tierName(3))}). Les 3 premiers secondaires sont en ${esc(tierName(3))}, les 5 suivants en ${esc(tierName(2))} et le reste en ${esc(tierName(1))}. Pour un animé tiré d'un jeu, les personnages importants dans le jeu montent aussi en rareté.</p>
     <table><tr><th>Rareté</th><th>Chance par carte</th><th>Éclats par doublon</th></tr>${S.tiers.map(t => `<tr><td><b class="c${t.id}">${'★'.repeat(t.id)} ${esc(t.name)}</b></td><td>${num(t.odds)} %</td><td>${t.value}</td></tr>`).join('')}</table>
     <p>La dernière carte d'un booster est toujours ${esc(tierName(R.lastMinTier))} ou mieux. Si un booster ne contient pas une rareté, la plus proche la remplace.</p>
-    <h2>Les boosters</h2><p>Un booster gratuit revient toutes les ${R.rechargeMs / 3600000} heures, jusqu'à ${R.maxCharges} en réserve. Le booster du jour change de genre chaque jour.</p>
+    <h2>Les cartes brillantes</h2><p>Chaque carte tirée a ${num(R.holo)} % de chances d'être brillante, quelle que soit sa rareté. Une brillante n'est jamais recyclée, et elle peut s'échanger à part.</p>
+    <h2>Les défis d'album</h2><p>Compléter un album d'au moins ${R.albumMin} personnages rapporte des éclats, une seule fois, et un badge dans ta vitrine. Plus l'album est grand, plus la récompense est grosse. Le badge reste même si tu échanges une carte ensuite.</p>
+    <h2>Les boosters</h2><p>Un booster gratuit revient toutes les ${R.rechargeMs / 3600000} heures, jusqu'à ${R.maxCharges} en réserve. Le booster du jour change de thème chaque jour, le même pour tout le monde : un studio, un genre, une saison ou une décennie.</p>
     <h2>Les éclats</h2><p>Ils se gagnent seulement en jouant, en recyclant des doublons. Il n'y a rien à acheter avec de l'argent.</p>
     <h2>Les personnages</h2><p>Le jeu contient une sélection de plus de 1 000 animés. Pour tous les autres, cherche l'animé dans <a data-go="albums">Albums</a> et ajoute-le. Ses personnages rejoignent alors tes boosters.</p>
     <p class="sub">AniDeck ${esc(S.version)}. Images et fiches : AniList (API publique, usage non commercial). AniDeck n'est lié ni à AniList, ni aux auteurs des œuvres.</p></div>`;
@@ -273,7 +296,7 @@ function viewRules() {
 const wins = [];
 function showWins() {
   if (!wins.length || busy || drawn || $('.flip:not(.up)')) return;
-  toast(`Succès débloqué : ${wins.splice(0).join(', ')}`);
+  toast(wins.splice(0).join(' · '));
 }
 let busy = false;
 let drawn = null; // cartes tirées, tant que le sachet n'est pas déchiré
@@ -301,7 +324,7 @@ function tearPack() {
 function showDrawn() {
   const cards = drawn;
   drawn = null;
-  $('#overlay').innerHTML = `<div class="reveal">${cards.map((c, i) => `<div class="flip t${c.tier}" data-flip style="--i:${i}"><div class="back"></div><div class="front">${cardHtml(c, { badge: c.isNew ? '<span class="new">Nouveau</span>' : '' })}</div></div>`).join('')}</div>
+  $('#overlay').innerHTML = `<div class="reveal">${cards.map((c, i) => `<div class="flip t${c.tier} ${c.holo ? 'shiny' : ''}" data-flip style="--i:${i}"><div class="back"></div><div class="front">${cardHtml(c, { badge: c.isNew ? '<span class="new">Nouveau</span>' : '' })}</div></div>`).join('')}</div>
     <div class="tools"><button class="btn main" data-flipall>Tout retourner</button></div>`;
 }
 function checkFlipped() {
@@ -316,8 +339,8 @@ async function openSheet(id) {
   const t = S.tiers[c.tier - 1];
   const o = $('#overlay');
   o.className = 'overlay';
-  o.innerHTML = `<div class="sheet" data-sheet="${id}"><div>${cardHtml(c, { count: c.n })}${c.n > 1 ? `<button class="btn" data-recycle="${id}">Recycler ${plural(c.n - 1, 'doublon')} (+${num((c.n - 1) * t.value)})</button>` : ''}${slots().includes(id) ? '' : `<button class="btn" data-expose="${id}">Mettre dans ma vitrine</button>`}</div>
-    <div class="info"><button class="close" data-close aria-label="Fermer">✕</button><h1>${esc(c.name)}</h1><p class="sub"><span id="native"></span>${esc([c.albumTitle, ROLE[c.role]].filter(Boolean).join(' · '))}</p><p class="c${c.tier}"><b>${'★'.repeat(c.tier)} ${esc(t.name)}</b></p><div id="sheetBody"><div class="loader"></div></div></div></div>`;
+  o.innerHTML = `<div class="sheet" data-sheet="${id}"><div>${cardHtml(c, { count: c.n })}${c.spare > 0 ? `<button class="btn" data-recycle="${id}">Recycler ${plural(c.spare, 'doublon')} (+${num(c.spare * t.value)})</button>` : ''}${slots().includes(id) ? '' : `<button class="btn" data-expose="${id}">Mettre dans ma vitrine</button>`}</div>
+    <div class="info"><button class="close" data-close aria-label="Fermer">✕</button><h1>${esc(c.name)}</h1><p class="sub"><span id="native"></span>${esc([c.albumTitle, ROLE[c.role]].filter(Boolean).join(' · '))}</p><p class="c${c.tier}"><b>${'★'.repeat(c.tier)} ${esc(t.name)}</b>${c.holo ? ` · ✦ ${plural(c.holo, 'exemplaire')} brillant${c.holo > 1 ? 's' : ''}` : ''}</p><div id="sheetBody"><div class="loader"></div></div></div></div>`;
   const r = await api.sheet(id);
   if (!$(`[data-sheet="${id}"]`)) return;
   if (!r.ok) { $('#sheetBody').innerHTML = `<p>${esc(r.error)}</p>`; return; }
@@ -341,6 +364,8 @@ document.addEventListener('click', async ev => {
   if (d.open) return openPack(d.open, d.album);
   if (d.go) return go(d.go, { friend: null });
   if (d.tier !== undefined) { V.tier = +d.tier; return render(); }
+  if (d.holo !== undefined) { V.holo = !V.holo; return render(); }
+  if (d.rank) { V.rank = d.rank; return render(); }
   if (d.dup !== undefined) { V.dup = !V.dup; return render(); }
   if (d.card) return openSheet(+d.card);
   if (d.slot) return pickSlot(+d.slot);
@@ -383,14 +408,14 @@ document.addEventListener('click', async ev => {
   if (d.friend) return go('trades', { friend: { id: d.friend, name: d.name }, give: [], want: [], friendCards: null });
   if (d.friendBack !== undefined) return go('trades', { friend: null });
   if (d.pick) {
-    const l = V[d.pick], id = +d.id, i = l.indexOf(id);
+    const l = V[d.pick], id = d.id, i = l.indexOf(id);
     if (i >= 0) l.splice(i, 1); else if (l.length < 5) l.push(id); else return toast('5 cartes au plus de chaque côté');
     return viewOffer();
   }
   if (d.offer !== undefined) {
     b.disabled = true;
     const gift = !V.want.length;
-    const ok = await run(api.offer(V.friend.id, V.give, V.friendCards.cards.filter(c => V.want.includes(c.id))));
+    const ok = await run(api.offer(V.friend.id, V.give.map(k => ({ id: parseInt(k, 10), holo: k.endsWith('h') })), variants(V.friendCards.cards).filter(c => V.want.includes(c.key))));
     if (!ok) { b.disabled = false; return; }
     toast(gift ? `Cadeau envoyé à ${V.friend.name}` : `Échange proposé à ${V.friend.name}`);
     return go('trades', { friend: null });
@@ -411,7 +436,7 @@ document.addEventListener('keydown', ev => { if (ev.key === 'Escape' && !drawn &
     // ne pas casser une recherche ou un échange en cours
     if (document.activeElement && document.activeElement.tagName === 'INPUT') return V.view === 'cards' ? drawCards() : V.view === 'albums' && !V.album ? drawAlbums() : null;
     if (V.view !== 'trades') render();
-    else if (V.friend) { V.give = V.give.filter(id => owned.has(id)); viewOffer(); }
+    else if (V.friend) { const mine = new Set(variants(S.save.cards).map(c => c.key)); V.give = V.give.filter(k => mine.has(k)); viewOffer(); }
   });
   api.onSucces(names => { wins.push(...names); showWins(); });
   render();

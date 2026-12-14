@@ -52,6 +52,48 @@ test('vitrine : seulement mes cartes, une fois chacune, à jour après un échan
   for (const x of [null, 3, { cards: 'x' }, { title: {}, cards: [null, 5, { id: 'a' }, { id: 4, image: 'javascript:1' }] }]) assert.strictEqual(G.cleanShowcase(x).cards.length, G.SHOWCASE);
   assert.strictEqual(G.cleanShowcase({ cards: [{ id: 4, image: 'javascript:1' }] }).cards[0].image, '');
 });
+test('brillantes : comptées à part, jamais recyclées, échangées à part', () => {
+  const s = G.emptySave(), c = { id: 1, name: 'A' };
+  G.addCard(s, c); G.addCard(s, c); G.addCard(s, { ...c, holo: 1 }); G.addCard(s, { ...c, holo: 1 });
+  assert.deepStrictEqual([s.cards[1].n, s.cards[1].holo, G.spare(s.cards[1])], [4, 2, 2]);
+  assert.strictEqual(G.recycle(s, () => 3), 30);
+  assert.deepStrictEqual([s.cards[1].n, s.cards[1].holo], [2, 2]);
+  assert.ok(G.has(s, { id: 1, holo: 1 }) && !G.has(s, { id: 1 }));
+  G.addCard(s, c);
+  G.takeCard(s, 1); // la normale part d'abord
+  assert.deepStrictEqual([s.cards[1].n, s.cards[1].holo], [2, 2]);
+  G.takeCard(s, 1, true); G.takeCard(s, 1, true);
+  assert.strictEqual(s.cards[1], undefined);
+  // échange : la brillante arrive brillante ; un nombre inventé par un ami est borné
+  const b = G.emptySave();
+  G.settle(b, [{ id: 't', from: 'a', to: 'b', give: [G.oneCard(c, true)], want: [], status: 'accepted' }], 'b');
+  assert.strictEqual(b.cards[1].holo, 1);
+  assert.strictEqual(G.cleanCards([{ id: 1, n: 2, holo: 99 }])[0].holo, 2);
+});
+test("défi d'album : récompensé une seule fois, badge gardé", () => {
+  const s = G.emptySave(), a = (o, x = {}) => [{ id: 10, ids: [10, 11], title: 'T', cover: 'https://s4.anilist.co/x.jpg', owned: o, total: 8, ...x }];
+  assert.strictEqual(G.completeAlbums(s, a(7)).length, 0);
+  assert.deepStrictEqual(G.completeAlbums(s, a(8)), [{ title: 'T', gain: 80 }]);
+  assert.strictEqual(G.completeAlbums(s, a(8)).length, 0);
+  assert.strictEqual(G.completeAlbums(s, a(8, { id: 5, ids: [5, 10] })).length, 0); // album réuni avec un autre
+  assert.strictEqual(G.completeAlbums(s, [{ id: 3, ids: [3], owned: 4, total: 4 }]).length, 0);
+  assert.strictEqual(s.shards, 80);
+  G.refreshShowcase(s, () => 1);
+  assert.deepStrictEqual([s.showcase.albums, s.showcase.badges[0].title], [1, 'T']);
+  assert.strictEqual(G.cleanShowcase({ badges: [{ cover: 'javascript:1' }, 3] }).badges[0].cover, '');
+});
+test('booster du jour : thèmes fournis, variés, les mêmes pour tous', () => {
+  const T = require('../src/themes'), P = require('../src/pool');
+  const all = P.assemble(P.BASE), list = T.list(P.BASE);
+  for (const k of T.KINDS) assert.ok(list[k].length >= 4, k);
+  const seen = new Set();
+  for (let i = 0; i < 60; i++) {
+    const t = T.daily(G.dayKey(Date.UTC(2026, 11, 15 + i, 12)), list), l = T.charsOf(t, P.BASE, all.chars);
+    seen.add(t.name);
+    assert.ok(l.length >= 40 && l.some(c => c.tier >= 3), t.name + ' ' + l.length);
+  }
+  assert.ok(seen.size > 35, seen.size);
+});
 test('remise à zéro : une seule fois, succès et animés gardés', () => {
   const old = { v: 1, cards: { 5: { id: 5, n: 2 } }, shards: 900, opened: 40, animes: [900], unlocked: { recycleur: 'x' }, escrow: { a: {} }, updatedAt: 999 };
   const s = G.newSeason(old, 5000);
@@ -96,8 +138,8 @@ test('boosters gratuits : recharge, plafond, horloge reculée', () => {
 });
 test('dates : semaine du lundi, genre du jour stable et varié', () => {
   const g = ['A', 'B', 'C', 'D', 'E', 'F'];
-  assert.strictEqual(G.dailyGenre('2026-12-12', g), G.dailyGenre('2026-12-12', g.slice().reverse()));
-  assert.ok(new Set(Array.from({ length: 28 }, (_, i) => G.dailyGenre('2026-12-' + String(i + 1).padStart(2, '0'), g))).size >= 4);
+  assert.strictEqual(G.pickOfDay('2026-12-12', g), G.pickOfDay('2026-12-12', g.slice().reverse()));
+  assert.ok(new Set(Array.from({ length: 28 }, (_, i) => G.pickOfDay('2026-12-' + String(i + 1).padStart(2, '0'), g))).size >= 4);
 });
 test('recyclage : un exemplaire reste', () => {
   const s = G.emptySave();

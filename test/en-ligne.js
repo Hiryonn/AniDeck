@@ -51,6 +51,7 @@ async function fakeFetch(url, o = {}) {
     t.status = body.answer;
     return reply(204);
   }
+  if (q === 'rpc/anideck_ranking' && db.ranking) { assert.strictEqual(body.season, String(G.SEASON)); return reply(200, db.ranking); }
   if (q.startsWith('friendships')) return reply(200, [{ requester: 'ami', addressee: 'moi' }]);
   if (q.startsWith('profiles')) return reply(200, [{ id: 'ami', username: 'Léa' }]);
   return reply(404, {});
@@ -179,6 +180,29 @@ app.whenReady().then(async () => {
     await js(`api.offer('ami', [50], [])`);
     await sleep(300);
     assert.strictEqual(db.saves.moi.showcase.cards.filter(Boolean).map(c => c.id).join(), '10');
+
+    // brillantes : la normale et la brillante d'un même personnage s'échangent séparément
+    db.trades.push({ id: 'h1', from_user: 'ami', to_user: 'moi', give: [G.oneCard(chars[9], true)], want: [], status: 'accepted', created_at: new Date().toISOString(), updated_at: new Date().toISOString() });
+    await js('api.trades()');
+    const dix = async () => { const c = (await js('api.state()')).data.save.cards.find(x => x.id === 10); return [c.n, c.holo || 0]; };
+    const avant = await dix();
+    assert.strictEqual(avant[1], 1, 'brillante reçue');
+    await js(`api.state().then(r => setState(r.data)).then(() => go('trades', { friend: { id: 'ami', name: 'Léa' }, give: [], want: [], friendCards: null }))`);
+    await until(`!!document.querySelector('[data-pick="give"][data-id="10h"]')`);
+    await js(`document.querySelector('[data-pick="give"][data-id="10h"]').click()`);
+    await js(`document.querySelector('[data-offer]').click()`); await sleep(600);
+    assert.strictEqual(db.trades[db.trades.length - 1].give[0].holo, 1);
+    assert.deepStrictEqual(await dix(), [avant[0] - 1, 0]);
+
+    // classement : amis seulement tant que la fonction SQL manque, puis tous les profils publics
+    db.saves.ami.showcase = { owned: 80, top: 9, albums: 2, holo: 3, cards: [] };
+    await js(`go('ranking')`); await until(`document.querySelectorAll('.rank li').length === 2`);
+    assert.ok(await js(`document.querySelector('.rank li').textContent.includes('Léa') && document.querySelector('#rs').textContent.startsWith('Toi et tes amis')`));
+    db.ranking = [{ id: 'ami', name: 'Léa', avatar: null, owned: 80, top: 9, albums: 2, holo: 3 }, { id: 'x', name: '<b>Zoé</b>', avatar: '', owned: 300, top: 4, albums: 2, holo: 0 }, { id: 'moi', name: 'Moi', avatar: '', owned: 1, top: 0, albums: 0, holo: 0 }, { id: 'y', name: 'Tom', owned: 120, top: 1, albums: 1, holo: 1 }];
+    await js(`go('ranking')`); await until(`document.querySelectorAll('.rank li').length === 4`);
+    assert.deepStrictEqual(await js(`[...document.querySelectorAll('.pos')].map(x => x.textContent)`), ['1', '1', '3', '4'], 'égalité');
+    fs.writeFileSync(path.join(OUT, 'classement.png'), (await win.webContents.capturePage()).toPNG());
+    await js(`document.querySelector('[data-rank="top"]').click()`); await until(`(document.querySelector('.rank li') || {}).textContent?.includes('Léa')`);
 
     await js(`go('trades')`); await until(`document.querySelectorAll('.trade').length > 2`);
     fs.writeFileSync(path.join(OUT, 'echanges.png'), (await win.webContents.capturePage()).toPNG());

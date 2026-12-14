@@ -53,12 +53,18 @@ async function friendCards(acc, id) {
   return r.ok ? { ok: true, cards: G.cleanCards(Object.values((r.data && G.current(r.data[0]) && r.data[0].cards) || {})), plays: !!(r.data && r.data[0]) } : r;
 }
 
-// Vitrines des amis : id -> vitrine (seulement ceux qui en ont une)
+// Vitrines et totaux des amis : id -> vitrine
 async function showcases(acc, ids) {
   if (!ids.length) return { ok: true, rows: new Map() };
   const r = await call(acc, 'GET', `anideck_saves?select=user_id,showcase:save->showcase,season:save->season&user_id=in.(${ids.map(enc).join(',')})`);
   if (!r.ok) return r;
-  return { ok: true, rows: new Map((r.data || []).filter(G.current).map(x => [x.user_id, G.cleanShowcase(x.showcase)]).filter(([, s]) => s.cards.some(Boolean))) };
+  return { ok: true, rows: new Map((r.data || []).filter(G.current).map(x => [x.user_id, G.cleanShowcase(x.showcase)])) };
+}
+// Classement : soi, ses amis et les profils publics (fonction anideck_ranking d'anideck.sql)
+async function ranking(acc) {
+  const r = await rpc(acc, 'anideck_ranking', { season: String(G.SEASON) });
+  if (!r.ok) return r;
+  return { ok: true, rows: (r.data || []).map(x => { const { owned, top, holo, albums } = G.cleanShowcase(x); return { id: x.id, name: String(x.name || 'Joueur').slice(0, 100), avatar: String(x.avatar || ''), owned, top, holo, albums }; }) };
 }
 
 /* ----------------------------------- Échanges ----------------------------------- */
@@ -79,4 +85,4 @@ async function trades(acc, escrowIds = []) {
 const createTrade = (acc, t) => call(acc, 'POST', 'anideck_trades', [{ id: t.id, to_user: t.to, give: t.give, want: t.want }], { Prefer: 'return=minimal' });
 const answerTrade = (acc, id, answer) => rpc(acc, 'anideck_answer', { trade: id, answer });
 
-module.exports = { setFetch, usable, pullSave, pushSave, profiles, friends, friendCards, showcases, trades, createTrade, answerTrade };
+module.exports = { setFetch, usable, pullSave, pushSave, profiles, friends, friendCards, showcases, ranking, trades, createTrade, answerTrade };

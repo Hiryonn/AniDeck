@@ -25,6 +25,7 @@ contextBridge.exposeInMainWorld('api', {
   setShowcase: (ids, title) => call('showcase:set', ids, title),
   friendShowcases: () => call('showcase:friends'),
   copyShowcase: box => call('showcase:copy', box),
+  ranking: () => call('ranking'),
   trades: () => call('trades'),
   offer: (to, give, want) => call('trades:offer', to, give, want),
   answer: (id, a) => call('trades:answer', id, a),

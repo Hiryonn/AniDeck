@@ -22,6 +22,8 @@ const RULES = {
   albumPrice: 150, // au moins ; plus cher pour un album plein de cartes rares (voir albumPrice)
   lastMinTier: 2, // la dernière carte est au moins « Rare »
   dailyMinTier: 3, // … et au moins « Épique » dans le booster du jour
+  holo: 2, // % de chance qu'une carte tirée soit brillante, quelle que soit sa rareté
+  albumMin: 5, // taille minimum d'un album pour ses défis
   pity: 75, // « Mythique » sûre au bout de 75 boosters sans en voir
 };
 
@@ -233,6 +235,9 @@ const albumPrice = chars => {
   return Math.max(RULES.albumPrice, Math.ceil(Math.max(expectedValue(chars) * 2, all * RULES.packSize * 1.1) / 10) * 10);
 };
 
+// Défi d'album : éclats donnés une seule fois quand l'album est complet
+const albumReward = size => (size < RULES.albumMin ? 0 : Math.min(1500, Math.max(50, size * 10)));
+
 /* ------------------------------- Boosters gratuits ------------------------------- */
 function charges(c, now = Date.now()) {
   if (!c || !Number.isFinite(c.at)) return { n: RULES.maxCharges, at: now };
@@ -241,13 +246,13 @@ function charges(c, now = Date.now()) {
   const n = Math.min(RULES.maxCharges, c.n + gained);
   return { n, at: n >= RULES.maxCharges ? now : c.at + gained * RULES.rechargeMs };
 }
-// Genre du booster du jour : le même pour tout le monde
-function dailyGenre(day, genres) {
-  if (!genres.length) return null;
+// Choix du jour dans une liste : le même pour tout le monde
+function pickOfDay(day, list) {
+  if (!list.length) return null;
   let h = 2166136261;
   for (const ch of 'anideck' + day) h = Math.imul(h ^ ch.charCodeAt(0), 16777619) >>> 0;
   h = Math.imul(h ^ (h >>> 15), 2246822507) >>> 0;
-  return genres.slice().sort()[(h ^ (h >>> 13)) % genres.length >>> 0];
+  return list.slice().sort()[((h ^ (h >>> 13)) >>> 0) % list.length];
 }
 
 /* ---------------------------------- Collection ---------------------------------- */
@@ -261,53 +266,81 @@ function newSeason(save, now = Date.now()) {
   const s = { ...emptySave(), userId: save.userId || null, animes: save.animes || [], unlocked: save.unlocked || {} };
   return isEmpty({ ...emptySave(), ...save }) ? s : { ...s, since: now };
 }
-const emptySave = () => ({ v: 1, season: SEASON, since: 0, userId: null, cards: {}, shards: 0, charges: null, daily: '', pity: 0, opened: 0, traded: 0, recycled: 0, escrow: {}, done: [], animes: [], unlocked: {}, showcase: cleanShowcase(null), updatedAt: 0 });
+const emptySave = () => ({ v: 1, season: SEASON, since: 0, userId: null, cards: {}, shards: 0, charges: null, daily: '', pity: 0, opened: 0, traded: 0, recycled: 0, escrow: {}, done: [], animes: [], unlocked: {}, completed: {}, showcase: cleanShowcase(null), updatedAt: 0 });
 const isEmpty = s => !s.opened && !Object.keys(s.cards).length;
 // Aussi appliqué aux cartes venues d'un ami : rien d'autre que des champs connus, au bon type
+const cleanImage = u => (/^https:\/\/s4\.anilist\.co\//.test(u) ? String(u).slice(0, 300) : '');
 const cardInfo = c => ({
-  id: Math.trunc(+c.id) || 0, name: String(c.name || '').slice(0, 200), image: /^https:\/\/s4\.anilist\.co\//.test(c.image) ? String(c.image).slice(0, 300) : '',
+  id: Math.trunc(+c.id) || 0, name: String(c.name || '').slice(0, 200), image: cleanImage(c.image),
   album: Math.trunc(+c.album) || null, albumTitle: String(c.albumTitle || '').slice(0, 300), role: String(c.role || '').slice(0, 20),
   tier: Math.min(5, Math.max(1, Math.trunc(+c.tier) || 1)), // sert quand l'animé n'est pas dans la liste du joueur
 });
-const cleanCards = l => (Array.isArray(l) ? l : []).filter(c => c && typeof c === 'object').map(c => ({ ...cardInfo(c), n: Math.trunc(+c.n) || 1 })).filter(c => c.id > 0);
+const cleanCards = l => (Array.isArray(l) ? l : []).filter(c => c && typeof c === 'object').map(c => {
+  const n = Math.max(1, Math.trunc(+c.n) || 1), h = Math.min(n, Math.max(0, Math.trunc(+c.holo) || 0));
+  return { ...cardInfo(c), n, ...(h ? { holo: h } : {}) };
+}).filter(c => c.id > 0);
+
+/* Cartes brillantes : dans la collection, n compte tous les exemplaires et holo ceux qui brillent.
+ * Dans un échange ou la vitrine, holo: 1 désigne un exemplaire brillant. */
+const plain = c => c.n - (c.holo || 0);
+const has = (save, c) => { const h = save.cards[c.id]; return !!h && (c.holo ? (h.holo || 0) > 0 : plain(h) > 0); };
+const oneCard = (c, holo) => ({ ...cardInfo(c), ...(holo ? { holo: 1 } : {}) });
+// Doublons à recycler : une brillante n'est jamais recyclée, et elle suffit à garder le personnage
+const spare = c => (c.holo ? plain(c) : c.n - 1);
 
 /* Vitrine : les personnages préférés, visibles par les amis. La première place est la grande carte.
  * Les cartes y sont recopiées en entier, pour lire la vitrine d'un ami sans charger toute sa collection. */
-const SHOWCASE = 9;
+const SHOWCASE = 9, BADGES = 6; // badges : les derniers albums complétés
 function cleanShowcase(s) {
   s = s && typeof s === 'object' ? s : {};
   const cards = Array.isArray(s.cards) ? s.cards : [];
   const count = x => Math.max(0, Math.trunc(+x) || 0);
-  return { title: String(s.title || '').trim().slice(0, 40), cards: Array.from({ length: SHOWCASE }, (_, i) => cleanCards([cards[i]])[0] || null), owned: count(s.owned), top: count(s.top) };
+  return { title: String(s.title || '').trim().slice(0, 40), cards: Array.from({ length: SHOWCASE }, (_, i) => cleanCards([cards[i]])[0] || null), owned: count(s.owned), top: count(s.top), holo: count(s.holo), albums: count(s.albums),
+    badges: (Array.isArray(s.badges) ? s.badges : []).filter(b => b && typeof b === 'object').slice(0, BADGES).map(b => ({ title: String(b.title || '').slice(0, 300), cover: cleanImage(b.cover) })) };
 }
 /** ids : une carte par place (0 = vide). Une carte absente de la collection ou en double laisse sa place vide. */
 function setShowcase(save, ids, title, tierOf) {
   const seen = new Set();
-  const cards = ids.slice(0, SHOWCASE).map(id => { const c = save.cards[id]; return c && !seen.has(c.id) && seen.add(c.id) ? { ...cardInfo(c), tier: tierOf(c.id) } : null; });
+  const cards = ids.slice(0, SHOWCASE).map(id => { const c = save.cards[id]; return c && !seen.has(c.id) && seen.add(c.id) ? { ...oneCard(c, c.holo), tier: tierOf(c.id) } : null; });
   const all = Object.keys(save.cards);
-  save.showcase = cleanShowcase({ title, cards, owned: all.length, top: all.filter(id => tierOf(+id) === 5).length });
+  const done = Object.values(save.completed || {}).sort((a, b) => b.at - a.at);
+  save.showcase = cleanShowcase({ title, cards, owned: all.length, top: all.filter(id => tierOf(+id) === 5).length, holo: all.filter(id => save.cards[id].holo).length, albums: done.length, badges: done });
 }
 const refreshShowcase = (save, tierOf) => { const s = cleanShowcase(save.showcase); setShowcase(save, s.cards.map(c => (c ? c.id : 0)), s.title, tierOf); };
 
 function addCard(save, c, now = Date.now()) {
   const have = save.cards[c.id];
-  save.cards[c.id] = { ...cardInfo(c), n: (have ? have.n : 0) + 1, first: have ? have.first : now };
+  const holo = ((have && have.holo) || 0) + (c.holo ? 1 : 0);
+  save.cards[c.id] = { ...cardInfo(c), n: (have ? have.n : 0) + 1, ...(holo ? { holo } : {}), first: have ? have.first : now };
   return !have;
 }
-function takeCard(save, id) {
+function takeCard(save, id, holo = false) {
   const have = save.cards[id];
   if (!have) return false;
+  if (have.holo && (holo || !plain(have)) && !--have.holo) delete have.holo;
   if (--have.n <= 0) delete save.cards[id];
   return true;
+}
+/** Albums complets pas encore récompensés. albums : [{ id, ids, title, cover, owned, total }]. Le badge reste acquis
+ *  même si une carte est échangée ou si l'album grandit. Renvoie les albums récompensés. */
+function completeAlbums(save, albums, now = Date.now()) {
+  const fresh = albums.filter(a => a.total >= RULES.albumMin && a.owned >= a.total && !a.ids.some(id => save.completed[id]));
+  return fresh.map(a => {
+    const gain = albumReward(a.total);
+    save.completed[a.id] = { at: now, title: a.title, cover: a.cover };
+    save.shards += gain;
+    return { title: a.title, gain };
+  });
 }
 /** Recycle les doublons (un exemplaire reste toujours). Renvoie les éclats gagnés. */
 function recycle(save, tierOf, ids = null) {
   let gain = 0;
   for (const c of Object.values(save.cards)) {
-    if ((ids && !ids.includes(c.id)) || c.n < 2) continue;
-    gain += (c.n - 1) * value(tierOf(c.id));
-    save.recycled += c.n - 1;
-    c.n = 1;
+    const k = spare(c);
+    if ((ids && !ids.includes(c.id)) || k < 1) continue;
+    gain += k * value(tierOf(c.id));
+    save.recycled += k;
+    c.n -= k;
   }
   save.shards += gain;
   return gain;
@@ -328,7 +361,7 @@ function settle(save, trades, uid) {
       delete save.escrow[t.id];
       changed = true;
     } else if (t.to === uid && t.status === 'accepted' && !save.done.includes(t.id)) {
-      for (const c of t.want) takeCard(save, c.id);
+      for (const c of t.want) takeCard(save, c.id, !!c.holo);
       for (const c of t.give) addCard(save, c);
       save.traded++;
       save.done = [...save.done, t.id].slice(-500);
@@ -382,4 +415,4 @@ function groupAlbums(medias, groups = GROUPS) {
   return new Map(medias.map(m => [m.id, find(m.id)]));
 }
 
-module.exports = { TIERS, RULES, value, dayKey, HEROES, LEADS, castTiers, draw, expectedValue, albumPrice, charges, dailyGenre, SEASON, current, newSeason, emptySave, isEmpty, cardInfo, cleanCards, addCard, takeCard, recycle, SHOWCASE, cleanShowcase, setShowcase, refreshShowcase, isStale, settle, groupAlbums, CORE };
+module.exports = { TIERS, RULES, value, dayKey, HEROES, LEADS, castTiers, draw, expectedValue, albumPrice, charges, pickOfDay, albumReward, completeAlbums, has, oneCard, spare, SEASON, current, newSeason, emptySave, isEmpty, cardInfo, cleanCards, addCard, takeCard, recycle, SHOWCASE, cleanShowcase, setShowcase, refreshShowcase, isStale, settle, groupAlbums, CORE };
