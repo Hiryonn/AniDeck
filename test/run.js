@@ -9,27 +9,34 @@ const test = (name, fn) => { try { fn(); n++; } catch (e) { console.error('✗ '
 let seed = 7;
 const rng = () => { seed = (seed + 0x6D2B79F5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 const chars = Array.from({ length: 1000 }, (_, i) => ({ id: i + 1, tier: i < 60 ? 5 : i < 150 ? 4 : i < 350 ? 3 : i < 650 ? 2 : 1, name: 'P' + (i + 1) }));
+const autoTiers = cast => G.castTiers(cast, {}); // sans les corrections faites à la main
 
 test("raretés : importance dans la série", () => {
   const cast = [...Array(8).fill('MAIN'), ...Array(10).fill('SUPPORTING'), 'BACKGROUND'].map((role, i) => ({ id: 1e7 + i, role, place: i }));
-  assert.deepStrictEqual([...G.castTiers(cast).values()], [5, 4, 4, 4, 4, 4, 3, 3, 3, 3, 3, 2, 2, 2, 2, 2, 1, 1, 1]);
+  assert.deepStrictEqual([...autoTiers(cast).values()], [5, 4, 4, 4, 4, 4, 3, 3, 3, 3, 3, 2, 2, 2, 2, 2, 1, 1, 1]);
   // petit groupe de principaux, série pas réglée à la main : tous héros
-  assert.deepStrictEqual([...G.castTiers([...Array(4).fill('MAIN'), 'SUPPORTING'].map((role, i) => ({ id: 1e7 + i, role, place: i }))).values()], [5, 5, 5, 5, 3]);
+  assert.deepStrictEqual([...autoTiers([...Array(4).fill('MAIN'), 'SUPPORTING'].map((role, i) => ({ id: 1e7 + i, role, place: i }))).values()], [5, 5, 5, 5, 3]);
   // longue franchise : le premier rôle de chaque série
-  assert.deepStrictEqual([...G.castTiers([0, 1, 2, 3, 0, 1].map((place, i) => ({ id: 1e7 + i, role: 'MAIN', place }))).values()].filter(t => t === 5).length, 2);
+  assert.deepStrictEqual([...autoTiers([0, 1, 2, 3, 0, 1].map((place, i) => ({ id: 1e7 + i, role: 'MAIN', place }))).values()].filter(t => t === 5).length, 2);
   // un principal passe devant un secondaire, même ajouté par une saison plus tardive
-  const t = G.castTiers([{ id: 1, role: 'SUPPORTING', place: 0 }, { id: 2, role: 'MAIN', place: 4 }, { id: 3, role: 'MAIN', place: 0 }]);
+  const t = autoTiers([{ id: 1, role: 'SUPPORTING', place: 0 }, { id: 2, role: 'MAIN', place: 4 }, { id: 3, role: 'MAIN', place: 0 }]);
   assert.deepStrictEqual([t.get(3), t.get(2), t.get(1)], [5, 5, 3]);
   const hero = [...G.HEROES][0];
-  assert.strictEqual(G.castTiers([{ id: 1, role: 'MAIN', place: 0 }, { id: hero, role: 'MAIN', place: 3 }]).get(hero), 5);
+  assert.strictEqual(autoTiers([{ id: 1, role: 'MAIN', place: 0 }, { id: hero, role: 'MAIN', place: 3 }]).get(hero), 5);
   // plusieurs héros dans un album, même classés secondaires par AniList
-  const to = G.castTiers([{ id: 13701, role: 'MAIN', place: 0 }, { id: 1e7, role: 'MAIN', place: 1 }, { id: 13700, role: 'SUPPORTING', place: 6 }, { id: 13917, role: 'SUPPORTING', place: 7 }, { id: 1e7 + 1, role: 'SUPPORTING', place: 8 }]);
+  const to = autoTiers([{ id: 13701, role: 'MAIN', place: 0 }, { id: 1e7, role: 'MAIN', place: 1 }, { id: 13700, role: 'SUPPORTING', place: 6 }, { id: 13917, role: 'SUPPORTING', place: 7 }, { id: 1e7 + 1, role: 'SUPPORTING', place: 8 }]);
   assert.deepStrictEqual([13701, 13700, 13917, 1e7, 1e7 + 1].map(i => to.get(i)), [5, 5, 5, 4, 3]);
   // animé tiré d'un jeu : groupe de Vesperia en « Mythique », Raven au moins « Légendaire »
-  const tv = G.castTiers([{ id: 33861, role: 'MAIN', place: 1 }, ...[15811, 15810, 15814, 15813, 15815].map((id, i) => ({ id, role: 'SUPPORTING', place: i + 2 }))]);
+  const tv = autoTiers([{ id: 33861, role: 'MAIN', place: 1 }, ...[15811, 15810, 15814, 15813, 15815].map((id, i) => ({ id, role: 'SUPPORTING', place: i + 2 }))]);
   assert.deepStrictEqual([15811, 15810, 15814, 15813, 15815, 33861].map(i => tv.get(i)), [5, 5, 5, 5, 4, 4]);
   assert.ok([...G.LEADS].every(i => !G.HEROES.has(i)));
-  assert.strictEqual(G.castTiers([]).size, 0);
+  assert.strictEqual(autoTiers([]).size, 0);
+});
+test('raretés corrigées à la main : elles passent avant les règles', () => {
+  const fixed = require('../ressources/raretes.json');
+  assert.ok(Object.values(fixed).every(t => [1, 2, 3, 4, 5].includes(t)));
+  const t = G.castTiers([{ id: 1e7, role: 'MAIN', place: 0 }, { id: 1e7 + 1, role: 'BACKGROUND', place: 1 }], { [1e7]: 2, [1e7 + 1]: 5 });
+  assert.deepStrictEqual([...t.values()], [2, 5]);
 });
 test('tirage : 5 cartes différentes, dernière carte garantie', () => {
   for (let i = 0; i < 2000; i++) {

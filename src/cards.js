@@ -172,7 +172,7 @@ const MAX_HEROES = 4, MAX_GOLD = 5, COLOR = 3, INK = 5;
  * sont « Épique », les 5 suivants « Rare », le reste « Commune ». Les figurants : « Commune ».
  * cast : [{ id, role, place }], place = rang dans la distribution d'AniList -> Map id -> 1…5
  */
-function castTiers(cast) {
+function castTiers(cast, fixed = FIXED) {
   const list = cast.map((c, i) => ({ ...c, i })).sort((a, b) => HEROES.has(b.id) - HEROES.has(a.id) || (ROLE_ORDER[a.role] ?? 2) - (ROLE_ORDER[b.role] ?? 2) || a.place - b.place || a.i - b.i);
   const mains = list.filter(c => c.role === 'MAIN').length;
   const listed = list.some(c => HEROES.has(c.id));
@@ -184,7 +184,7 @@ function castTiers(cast) {
     if (i === 0 || hero(c)) t = 5;
     else if (c.role === 'MAIN') t = gold++ < MAX_GOLD ? 4 : 3;
     else if (c.role === 'SUPPORTING') { t = second < COLOR ? 3 : second < COLOR + INK ? 2 : 1; second++; }
-    out.set(c.id, FIXED[c.id] || (LEADS.has(c.id) ? Math.max(t, 4) : t));
+    out.set(c.id, fixed[c.id] || (LEADS.has(c.id) ? Math.max(t, 4) : t));
   });
   return out;
 }
