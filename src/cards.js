@@ -261,7 +261,7 @@ function newSeason(save, now = Date.now()) {
   const s = { ...emptySave(), userId: save.userId || null, animes: save.animes || [], unlocked: save.unlocked || {} };
   return isEmpty({ ...emptySave(), ...save }) ? s : { ...s, since: now };
 }
-const emptySave = () => ({ v: 1, season: SEASON, since: 0, userId: null, cards: {}, shards: 0, charges: null, daily: '', pity: 0, opened: 0, traded: 0, recycled: 0, escrow: {}, done: [], animes: [], unlocked: {}, updatedAt: 0 });
+const emptySave = () => ({ v: 1, season: SEASON, since: 0, userId: null, cards: {}, shards: 0, charges: null, daily: '', pity: 0, opened: 0, traded: 0, recycled: 0, escrow: {}, done: [], animes: [], unlocked: {}, showcase: cleanShowcase(null), updatedAt: 0 });
 const isEmpty = s => !s.opened && !Object.keys(s.cards).length;
 // Aussi appliqué aux cartes venues d'un ami : rien d'autre que des champs connus, au bon type
 const cardInfo = c => ({
@@ -270,6 +270,24 @@ const cardInfo = c => ({
   tier: Math.min(5, Math.max(1, Math.trunc(+c.tier) || 1)), // sert quand l'animé n'est pas dans la liste du joueur
 });
 const cleanCards = l => (Array.isArray(l) ? l : []).filter(c => c && typeof c === 'object').map(c => ({ ...cardInfo(c), n: Math.trunc(+c.n) || 1 })).filter(c => c.id > 0);
+
+/* Vitrine : les personnages préférés, visibles par les amis. La première place est la grande carte.
+ * Les cartes y sont recopiées en entier, pour lire la vitrine d'un ami sans charger toute sa collection. */
+const SHOWCASE = 9;
+function cleanShowcase(s) {
+  s = s && typeof s === 'object' ? s : {};
+  const cards = Array.isArray(s.cards) ? s.cards : [];
+  const count = x => Math.max(0, Math.trunc(+x) || 0);
+  return { title: String(s.title || '').trim().slice(0, 40), cards: Array.from({ length: SHOWCASE }, (_, i) => cleanCards([cards[i]])[0] || null), owned: count(s.owned), top: count(s.top) };
+}
+/** ids : une carte par place (0 = vide). Une carte absente de la collection ou en double laisse sa place vide. */
+function setShowcase(save, ids, title, tierOf) {
+  const seen = new Set();
+  const cards = ids.slice(0, SHOWCASE).map(id => { const c = save.cards[id]; return c && !seen.has(c.id) && seen.add(c.id) ? { ...cardInfo(c), tier: tierOf(c.id) } : null; });
+  const all = Object.keys(save.cards);
+  save.showcase = cleanShowcase({ title, cards, owned: all.length, top: all.filter(id => tierOf(+id) === 5).length });
+}
+const refreshShowcase = (save, tierOf) => { const s = cleanShowcase(save.showcase); setShowcase(save, s.cards.map(c => (c ? c.id : 0)), s.title, tierOf); };
 
 function addCard(save, c, now = Date.now()) {
   const have = save.cards[c.id];
@@ -364,4 +382,4 @@ function groupAlbums(medias, groups = GROUPS) {
   return new Map(medias.map(m => [m.id, find(m.id)]));
 }
 
-module.exports = { TIERS, RULES, value, dayKey, HEROES, LEADS, castTiers, draw, expectedValue, albumPrice, charges, dailyGenre, SEASON, current, newSeason, emptySave, isEmpty, cardInfo, cleanCards, addCard, takeCard, recycle, isStale, settle, groupAlbums, CORE };
+module.exports = { TIERS, RULES, value, dayKey, HEROES, LEADS, castTiers, draw, expectedValue, albumPrice, charges, dailyGenre, SEASON, current, newSeason, emptySave, isEmpty, cardInfo, cleanCards, addCard, takeCard, recycle, SHOWCASE, cleanShowcase, setShowcase, refreshShowcase, isStale, settle, groupAlbums, CORE };

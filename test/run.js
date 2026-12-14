@@ -38,6 +38,20 @@ test('raretés corrigées à la main : elles passent avant les règles', () => {
   const t = G.castTiers([{ id: 1e7, role: 'MAIN', place: 0 }, { id: 1e7 + 1, role: 'BACKGROUND', place: 1 }], { [1e7]: 2, [1e7 + 1]: 5 });
   assert.deepStrictEqual([...t.values()], [2, 5]);
 });
+test('vitrine : seulement mes cartes, une fois chacune, à jour après un échange', () => {
+  const s = G.emptySave();
+  for (const c of chars.slice(58, 64)) G.addCard(s, c);
+  const tierOf = id => chars[id - 1].tier;
+  G.setShowcase(s, [60, 0, 60, 999, 61], '  Mes <b>favoris</b> '.padEnd(80, 'x'), tierOf);
+  assert.deepStrictEqual(s.showcase.cards.map(c => c && c.id), [60, null, null, null, 61, null, null, null, null]);
+  assert.deepStrictEqual([s.showcase.title.length, s.showcase.owned, s.showcase.top], [40, 6, 2]);
+  G.takeCard(s, 60);
+  G.refreshShowcase(s, tierOf);
+  assert.deepStrictEqual([s.showcase.cards[0], s.showcase.cards[4].id, s.showcase.owned], [null, 61, 5]);
+  // donnée venue d'un ami : jamais de forme inattendue
+  for (const x of [null, 3, { cards: 'x' }, { title: {}, cards: [null, 5, { id: 'a' }, { id: 4, image: 'javascript:1' }] }]) assert.strictEqual(G.cleanShowcase(x).cards.length, G.SHOWCASE);
+  assert.strictEqual(G.cleanShowcase({ cards: [{ id: 4, image: 'javascript:1' }] }).cards[0].image, '');
+});
 test('remise à zéro : une seule fois, succès et animés gardés', () => {
   const old = { v: 1, cards: { 5: { id: 5, n: 2 } }, shards: 900, opened: 40, animes: [900], unlocked: { recycleur: 'x' }, escrow: { a: {} }, updatedAt: 999 };
   const s = G.newSeason(old, 5000);

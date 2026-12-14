@@ -53,6 +53,14 @@ async function friendCards(acc, id) {
   return r.ok ? { ok: true, cards: G.cleanCards(Object.values((r.data && G.current(r.data[0]) && r.data[0].cards) || {})), plays: !!(r.data && r.data[0]) } : r;
 }
 
+// Vitrines des amis : id -> vitrine (seulement ceux qui en ont une)
+async function showcases(acc, ids) {
+  if (!ids.length) return { ok: true, rows: new Map() };
+  const r = await call(acc, 'GET', `anideck_saves?select=user_id,showcase:save->showcase,season:save->season&user_id=in.(${ids.map(enc).join(',')})`);
+  if (!r.ok) return r;
+  return { ok: true, rows: new Map((r.data || []).filter(G.current).map(x => [x.user_id, G.cleanShowcase(x.showcase)]).filter(([, s]) => s.cards.some(Boolean))) };
+}
+
 /* ----------------------------------- Échanges ----------------------------------- */
 const fromRow = r => ({ id: r.id, from: r.from_user, to: r.to_user, give: G.cleanCards(r.give), want: G.cleanCards(r.want), status: r.status, at: Date.parse(r.updated_at) || 0, created: Date.parse(r.created_at) || 0 });
 // escrowIds : échanges dont mes cartes sont de côté, à retrouver même s'ils sont anciens
@@ -71,4 +79,4 @@ async function trades(acc, escrowIds = []) {
 const createTrade = (acc, t) => call(acc, 'POST', 'anideck_trades', [{ id: t.id, to_user: t.to, give: t.give, want: t.want }], { Prefer: 'return=minimal' });
 const answerTrade = (acc, id, answer) => rpc(acc, 'anideck_answer', { trade: id, answer });
 
-module.exports = { setFetch, usable, pullSave, pushSave, profiles, friends, friendCards, trades, createTrade, answerTrade };
+module.exports = { setFetch, usable, pullSave, pushSave, profiles, friends, friendCards, showcases, trades, createTrade, answerTrade };

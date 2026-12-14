@@ -57,6 +57,12 @@ app.whenReady().then(async () => {
     await js(`go('albums'); V.aq = 'sazae'; render(); findAnimes()`); await until(`!!document.querySelector('[data-add]')`, 60); await shot('5b-recherche');
     console.log('ajout :', await js(`(async () => { const n = S.total; document.querySelector('[data-add]').click(); for (let i = 0; i < 60 && S.total === n; i++) await new Promise(r => setTimeout(r, 500)); return n + ' -> ' + S.total; })()`));
     await js(`go('albums', { album: S.albums.find(a => a.title === 'Gundam').id })`); await shot('6b-gundam');
+    await js(`go('showcase')`); await shot('9a-vitrine-vide');
+    await js(`(async () => { const l = S.save.cards.slice().sort(byRarity).slice(0, 8).map(c => c.id); l.splice(6, 0, 0); await saveShowcase(l, 'Le panthéon'); render(); })()`); await shot('9-vitrine');
+    await js(`document.querySelector('[data-slot="6"]').click()`); await shot('9b-choix');
+    await js(`closeOverlay()`);
+    const avant = electron.clipboard.writeImage; electron.clipboard.writeImage = i => { fs.writeFileSync(path.join(OUT, '9c-image.png'), i.toPNG()); }; // sans toucher au presse-papiers du PC
+    await js(`document.querySelector('[data-copy]').click()`); await sleep(1500); electron.clipboard.writeImage = avant;
     await js(`go('trades')`); await shot('7-echanges');
     await js(`go('rules')`); await shot('8-regles');
     console.log('succès :', fs.readFileSync(path.join(OUT, 'launcher', 'succes.json'), 'utf8'));

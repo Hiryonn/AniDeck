@@ -41,6 +41,7 @@ async function fakeFetch(url, o = {}) {
   const body = o.body ? JSON.parse(o.body) : null;
   if (q.startsWith('anideck_saves') && o.method === 'POST') { db.saves[body[0].user_id] = body[0].save; db.pushes++; return reply(201); }
   if (q.startsWith('anideck_saves?select=cards')) { const s = db.saves[q.split('eq.')[1]]; return reply(200, s ? [{ cards: s.cards, season: s.season }] : []); }
+  if (q.startsWith('anideck_saves?select=user_id')) return reply(200, q.split('in.(')[1].slice(0, -1).split(',').filter(id => db.saves[id]).map(id => ({ user_id: id, showcase: db.saves[id].showcase, season: db.saves[id].season })));
   if (q.startsWith('anideck_saves')) { const s = db.saves[q.split('eq.')[1]]; return reply(200, s ? [{ save: s }] : []); }
   if (q.startsWith('anideck_trades') && o.method === 'POST') { db.trades.push({ ...body[0], from_user: 'moi', status: 'pending', created_at: new Date().toISOString(), updated_at: new Date().toISOString() }); return reply(201); }
   if (q.startsWith('anideck_trades')) return reply(200, db.trades);
@@ -166,6 +167,18 @@ app.whenReady().then(async () => {
     assert.deepStrictEqual(db.saves.moi.animes, [900]);
     assert.ok(!(await js('api.removeAlbum(1)')).ok, 'un album de départ reste');
     assert.strictEqual((await js('api.removeAlbum(900)')).data.state.albums.length, 1);
+
+    // vitrine : la mienne est envoyée, celle d'un ami s'affiche, une carte donnée la quitte
+    assert.deepStrictEqual((await js('api.friendShowcases()')).data, []);
+    assert.ok((await js(`api.setShowcase([50, 10], 'Mes stars')`)).ok);
+    db.saves.ami.showcase = { title: '<img src=x>', cards: [G.cardInfo(chars[49])], owned: 1, top: 0 };
+    await js(`api.state().then(r => setState(r.data))`);
+    await js(`go('showcase')`); await until(`document.querySelectorAll('.vitrine').length === 2`);
+    assert.strictEqual(await js(`document.querySelector('#fv h2').textContent`), '<img src=x>');
+    assert.ok((await js(`(async () => { document.querySelector('[data-slot="2"]').click(); document.querySelector('#pl [data-put="50"]').click(); await new Promise(r => setTimeout(r, 400)); return S.save.showcase.cards.map(c => c && c.id); })()`)).join() === ',10,50,,,,,,', 'déplacée');
+    await js(`api.offer('ami', [50], [])`);
+    await sleep(300);
+    assert.strictEqual(db.saves.moi.showcase.cards.filter(Boolean).map(c => c.id).join(), '10');
 
     await js(`go('trades')`); await until(`document.querySelectorAll('.trade').length > 2`);
     fs.writeFileSync(path.join(OUT, 'echanges.png'), (await win.webContents.capturePage()).toPNG());

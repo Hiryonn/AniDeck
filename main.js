@@ -1,6 +1,6 @@
 'use strict';
 const electron = require('electron');
-const { app, BrowserWindow, ipcMain, shell, net, nativeImage } = electron;
+const { app, BrowserWindow, ipcMain, shell, net, nativeImage, clipboard } = electron;
 require('./src/ednid-crash').install({ app: 'anideck', electron }); // rapports de plantage anonymes (launcher Ednid Factory)
 const path = require('path');
 const fs = require('fs');
@@ -53,6 +53,7 @@ function stampTiers() { for (const c of Object.values(save.cards)) c.tier = tier
 function commit() {
   save.updatedAt = Date.now();
   stampTiers();
+  G.refreshShowcase(save, tierOf); // une carte échangée quitte la vitrine
   const fresh = succes.update(save, tierOf, albumCounts());
   writeJson(saveName(save.userId), save);
   succes.mirror(succes.launcherDir(), save.unlocked);
@@ -282,6 +283,27 @@ async function answerTrade(id, answer) {
   return true;
 }
 
+/* ------------------------------------- Vitrine ------------------------------------- */
+function setShowcase(ids, title) {
+  G.setShowcase(save, (Array.isArray(ids) ? ids : []).map(Number), title, tierOf);
+  commit();
+  return { state: state() };
+}
+async function friendShowcases() {
+  const f = must(await cloud.friends(account)).rows;
+  const r = must(await cloud.showcases(account, f.map(p => p.id))).rows;
+  return f.filter(p => r.has(p.id)).map(p => { const s = r.get(p.id); return { ...p, showcase: { ...s, cards: s.cards.map(c => c && { ...c, tier: (byId.get(c.id) || c).tier }) } }; });
+}
+async function copyShowcase(r) {
+  const [w, h] = win.getContentSize();
+  const n = k => Math.round(Number(r && r[k]) || 0);
+  const box = { x: Math.max(0, n('x')), y: Math.max(0, n('y')), width: Math.min(w, n('width')), height: Math.min(h, n('height')) };
+  if (box.width < 10 || box.height < 10) throw new Error("L'image n'a pas pu être créée.");
+  const img = await win.webContents.capturePage(box);
+  if (img.isEmpty()) throw new Error("L'image n'a pas pu être créée.");
+  clipboard.writeImage(img);
+}
+
 /* -------------------------------------- IPC -------------------------------------- */
 function state() {
   const c = G.charges(save.charges);
@@ -290,7 +312,8 @@ function state() {
     version: app.getVersion(), tiers: G.TIERS, rules: G.RULES, online: onlineState, signedIn: !!save.userId,
     total: pool.chars.length,
     albums: pool.albums.map(a => { const l = albumChars(a.id); return { id: a.id, title: titleOf(a), cover: a.cover, year: a.year, genres: a.genres, size: l.length, have: ownedIn(a.id), removable: removable(a), price: l.length >= G.RULES.packSize ? G.albumPrice(l) : 0 }; }),
-    save: { cards: Object.values(save.cards).map(x => ({ ...x, tier: tierOf(x.id) })), shards: save.shards, opened: save.opened, pity: save.pity, reset: !!save.since && !save.opened },
+    save: { cards: Object.values(save.cards).map(x => ({ ...x, tier: tierOf(x.id) })), shards: save.shards, opened: save.opened, pity: save.pity, reset: !!save.since && !save.opened, showcase: save.showcase },
+    me: (save.userId && account && account.user && (account.user.displayName || account.user.display_name || account.user.username)) || '',
     charges: { n: c.n, next: c.n >= G.RULES.maxCharges ? null : c.at + G.RULES.rechargeMs },
     daily: { genre: daily, done: save.daily === G.dayKey() },
   };
@@ -337,6 +360,9 @@ function registerIpc() {
   handle('cards:sheet', sheet);
   handle('friends', async () => must(await cloud.friends(account)).rows);
   handle('friends:cards', async id => { const r = must(await cloud.friendCards(account, id)); return { plays: r.plays, cards: r.cards.map(c => ({ ...c, tier: (byId.get(c.id) || c).tier })) }; });
+  handle('showcase:set', setShowcase);
+  handle('showcase:friends', friendShowcases);
+  handle('showcase:copy', copyShowcase);
   handle('album', id => albumChars(+id).map(({ series, ...c }) => c));
   handle('animes:search', searchAnimes);
   handle('animes:add', addAnime);

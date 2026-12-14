@@ -49,7 +49,7 @@ function go(v, extra = {}) { Object.assign(V, { view: v, album: null }, extra); 
 function render() {
   if (drawn || $('.flip:not(.up)')) return; // la page derrière montrerait déjà les cartes du booster
   document.querySelectorAll('nav [data-go]').forEach(b => b.classList.toggle('on', b.dataset.go === V.view));
-  ({ packs: viewPacks, cards: viewCards, albums: V.album ? viewAlbum : viewAlbums, trades: viewTrades, rules: viewRules })[V.view]();
+  ({ packs: viewPacks, cards: viewCards, albums: V.album ? viewAlbum : viewAlbums, showcase: viewShowcase, trades: viewTrades, rules: viewRules })[V.view]();
 }
 
 /* Sachets dessinés en CSS et SVG. Celui d'un album montre l'affiche de la série. */
@@ -195,6 +195,67 @@ async function viewOffer() {
   document.querySelectorAll('.side').forEach((x, i) => { x.scrollTop = inner[i] || 0; });
 }
 
+/* ------------------------------------- Vitrine ------------------------------------- */
+// La première carte est en grand. Chez un ami, les places vides ne sont pas montrées.
+function showcaseHtml(s, name, mine) {
+  const cell = (c, i) => (c ? `<div class="slot">${cardHtml(c, { attr: mine ? `data-slot="${i}" aria-label="Changer ${esc(c.name)}"` : 'tabindex="-1"' })}</div>`
+    : `<div class="slot">${mine ? `<button class="hole" data-slot="${i}" aria-label="Choisir une carte">+</button>` : ''}</div>`);
+  return `<div class="vitrine" ${mine ? 'id="mine"' : ''}><div class="v-head"><div class="grow"><h2>${esc(s.title || 'Mes personnages préférés')}</h2><span>${esc([name, plural(s.owned, 'personnage'), `${plural(s.top, tierName(5))}`].filter(Boolean).join(' · '))}</span></div><span class="v-brand">Ani<b>Deck</b></span></div>
+    <div class="v-cards">${s.cards.map(cell).join('')}</div></div>`;
+}
+let showToken = 0;
+async function viewShowcase() {
+  const tok = ++showToken, s = S.save.showcase, full = s.cards.some(Boolean);
+  $('#view').innerHTML = `<h1>Vitrine</h1><p class="sub">Expose tes ${s.cards.length} personnages préférés. Clique sur une place pour choisir la carte. Tes amis Midcord voient ta vitrine.</p>
+    <div class="tools"><input id="vt" maxlength="40" placeholder="Nom de ta vitrine" aria-label="Nom de ta vitrine" value="${esc(s.title)}"><button class="btn main" data-copy ${full ? '' : 'disabled'}>Copier en image</button></div>
+    <div>${showcaseHtml(s, S.me, true)}</div><h2>Vitrines de mes amis</h2><div id="fv">${S.signedIn ? '<div class="loader"></div>' : '<div class="empty">Connecte-toi au launcher Ednid Factory pour voir les vitrines de tes amis et montrer la tienne.</div>'}</div>`;
+  const t = $('#vt');
+  t.oninput = () => { $('#mine h2').textContent = t.value.trim() || 'Mes personnages préférés'; };
+  t.onchange = () => saveShowcase(slots(), t.value);
+  t.onkeydown = e => { if (e.key === 'Enter') t.blur(); };
+  if (!S.signedIn) return;
+  const r = await api.friendShowcases();
+  if (tok !== showToken || V.view !== 'showcase' || !$('#fv')) return;
+  $('#fv').innerHTML = !r.ok ? `<div class="empty">${esc(r.error)}</div>` : r.data.length ? r.data.map(p => showcaseHtml(p.showcase, p.name, false)).join('') : '<div class="empty">Aucun ami n\'a encore de vitrine.</div>';
+}
+const slots = () => S.save.showcase.cards.map(c => (c ? c.id : 0));
+async function saveShowcase(ids, title = S.save.showcase.title) {
+  const r = await run(api.setShowcase(ids, title));
+  if (r) setState(r.state);
+  return !!r;
+}
+// Choix d'une carte pour une place. Une carte déjà exposée échange sa place.
+function pickSlot(i) {
+  const now = S.save.showcase.cards[i], o = $('#overlay');
+  o.className = 'overlay';
+  o.innerHTML = `<div class="picker" role="dialog" aria-label="Choisir une carte"><div class="tools"><input id="pq" placeholder="Chercher un personnage ou un animé…">${now ? `<button class="btn" data-put="0" data-at="${i}">Retirer ${esc(now.name)}</button>` : ''}<button class="btn" data-close>Fermer</button></div><div id="pl"></div></div>`;
+  const list = () => {
+    const rows = S.save.cards.filter(c => matches(c, $('#pq').value)).sort(byRarity), on = slots();
+    $('#pl').innerHTML = rows.length ? `<div class="grid small">${rows.map(c => cardHtml(c, { attr: `data-put="${c.id}" data-at="${i}"`, badge: on.includes(c.id) ? '<span class="picked">Exposée</span>' : '' })).join('')}</div>` : `<div class="empty">${S.save.cards.length ? 'Aucune carte ne correspond.' : 'Ouvre un booster pour avoir des cartes à exposer.'}</div>`;
+  };
+  $('#pq').oninput = list;
+  list();
+  $('#pq').focus();
+}
+async function putSlot(i, id) {
+  const l = slots(), from = id ? l.indexOf(id) : -1;
+  if (from >= 0) l[from] = l[i];
+  l[i] = id;
+  if (await saveShowcase(l)) { closeOverlay(); render(); }
+}
+async function copyImage(b) {
+  const el = $('#mine');
+  b.disabled = true;
+  el.classList.add('shot'); // sans les places vides
+  el.scrollIntoView({ block: 'center' });
+  await new Promise(r => requestAnimationFrame(() => setTimeout(r, 250)));
+  const q = el.getBoundingClientRect();
+  const ok = await run(api.copyShowcase({ x: q.x, y: q.y, width: q.width, height: q.height }));
+  el.classList.remove('shot');
+  b.disabled = false;
+  if (ok) toast('Image copiée : colle-la dans Midcord avec Ctrl+V');
+}
+
 function viewRules() {
   const R = S.rules;
   $('#view').innerHTML = `<div class="text"><h1>Règles</h1>
@@ -255,7 +316,7 @@ async function openSheet(id) {
   const t = S.tiers[c.tier - 1];
   const o = $('#overlay');
   o.className = 'overlay';
-  o.innerHTML = `<div class="sheet" data-sheet="${id}"><div>${cardHtml(c, { count: c.n })}${c.n > 1 ? `<button class="btn" data-recycle="${id}">Recycler ${plural(c.n - 1, 'doublon')} (+${num((c.n - 1) * t.value)})</button>` : ''}</div>
+  o.innerHTML = `<div class="sheet" data-sheet="${id}"><div>${cardHtml(c, { count: c.n })}${c.n > 1 ? `<button class="btn" data-recycle="${id}">Recycler ${plural(c.n - 1, 'doublon')} (+${num((c.n - 1) * t.value)})</button>` : ''}${slots().includes(id) ? '' : `<button class="btn" data-expose="${id}">Mettre dans ma vitrine</button>`}</div>
     <div class="info"><button class="close" data-close aria-label="Fermer">✕</button><h1>${esc(c.name)}</h1><p class="sub"><span id="native"></span>${esc([c.albumTitle, ROLE[c.role]].filter(Boolean).join(' · '))}</p><p class="c${c.tier}"><b>${'★'.repeat(c.tier)} ${esc(t.name)}</b></p><div id="sheetBody"><div class="loader"></div></div></div></div>`;
   const r = await api.sheet(id);
   if (!$(`[data-sheet="${id}"]`)) return;
@@ -282,6 +343,16 @@ document.addEventListener('click', async ev => {
   if (d.tier !== undefined) { V.tier = +d.tier; return render(); }
   if (d.dup !== undefined) { V.dup = !V.dup; return render(); }
   if (d.card) return openSheet(+d.card);
+  if (d.slot) return pickSlot(+d.slot);
+  if (d.put) return putSlot(+d.at, +d.put);
+  if (d.copy !== undefined) return copyImage(b);
+  if (d.expose) {
+    const l = slots(), i = l.indexOf(0);
+    if (i < 0) { toast('Ta vitrine est pleine : choisis la carte à remplacer'); closeOverlay(); return go('showcase'); }
+    l[i] = +d.expose;
+    if (await saveShowcase(l)) { b.remove(); toast('Ajoutée à ta vitrine'); if (V.view === 'showcase') render(); }
+    return;
+  }
   if (d.more !== undefined) { V.max += 240; return drawAlbums(); }
   if (d.find !== undefined) return findAnimes();
   if (d.add) {
