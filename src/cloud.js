@@ -49,12 +49,12 @@ async function friends(acc) {
   return { ok: true, rows: [...(await profiles(acc, ids)).values()].sort((a, b) => a.name.localeCompare(b.name, 'fr')) };
 }
 async function friendCards(acc, id) {
-  const r = await call(acc, 'GET', `anideck_saves?select=cards:save->cards&user_id=eq.${enc(id)}`);
-  return r.ok ? { ok: true, cards: G.cleanCards(Object.values((r.data && r.data[0] && r.data[0].cards) || {})), plays: !!(r.data && r.data[0]) } : r;
+  const r = await call(acc, 'GET', `anideck_saves?select=cards:save->cards,season:save->season&user_id=eq.${enc(id)}`);
+  return r.ok ? { ok: true, cards: G.cleanCards(Object.values((r.data && G.current(r.data[0]) && r.data[0].cards) || {})), plays: !!(r.data && r.data[0]) } : r;
 }
 
 /* ----------------------------------- Échanges ----------------------------------- */
-const fromRow = r => ({ id: r.id, from: r.from_user, to: r.to_user, give: G.cleanCards(r.give), want: G.cleanCards(r.want), status: r.status, at: Date.parse(r.updated_at) || 0 });
+const fromRow = r => ({ id: r.id, from: r.from_user, to: r.to_user, give: G.cleanCards(r.give), want: G.cleanCards(r.want), status: r.status, at: Date.parse(r.updated_at) || 0, created: Date.parse(r.created_at) || 0 });
 // escrowIds : échanges dont mes cartes sont de côté, à retrouver même s'ils sont anciens
 async function trades(acc, escrowIds = []) {
   const r = await call(acc, 'GET', 'anideck_trades?select=*&order=updated_at.desc&limit=200');

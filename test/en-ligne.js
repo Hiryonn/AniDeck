@@ -1,5 +1,6 @@
 // Sauvegarde et échanges contre un faux serveur en mémoire, sans fenêtre ni vrai compte :
 //   electron test/en-ligne.js <dossier de travail>
+//   electron test/en-ligne.js --saison <dossier de travail>   remise à zéro des anciennes collections
 'use strict';
 const Module = require('module');
 const electron = require('electron');
@@ -22,7 +23,9 @@ BASE.splice(0, BASE.length, { id: 1, title: { romaji: 'A' }, year: 2000, genres:
 const local = G.emptySave();
 for (const id of [1, 2, 3]) G.addCard(local, chars[id - 1]);
 local.updatedAt = 1000;
-fs.writeFileSync(path.join(DATA, 'save-local.json'), JSON.stringify(local));
+const SAISON = process.argv.includes('--saison');
+const ancienne = { v: 1, cards: local.cards, shards: 500, opened: 12, pity: 3, animes: [], unlocked: { 'premier-paquet': '2026-12-12T00:00:00Z' }, escrow: {}, done: [], updatedAt: Date.now() + 1e6 };
+fs.writeFileSync(path.join(DATA, SAISON ? 'save-moi.json' : 'save-local.json'), JSON.stringify(SAISON ? ancienne : local));
 
 const db = { saves: {}, trades: [], down: false, pushes: 0 };
 const reply = (status, data) => ({ ok: status < 300, status, text: async () => (data === undefined ? '' : JSON.stringify(data)), json: async () => data });
@@ -37,9 +40,9 @@ async function fakeFetch(url, o = {}) {
   const q = decodeURIComponent(url.split('/rest/v1/')[1]);
   const body = o.body ? JSON.parse(o.body) : null;
   if (q.startsWith('anideck_saves') && o.method === 'POST') { db.saves[body[0].user_id] = body[0].save; db.pushes++; return reply(201); }
-  if (q.startsWith('anideck_saves?select=cards')) { const s = db.saves[q.split('eq.')[1]]; return reply(200, s ? [{ cards: s.cards }] : []); }
+  if (q.startsWith('anideck_saves?select=cards')) { const s = db.saves[q.split('eq.')[1]]; return reply(200, s ? [{ cards: s.cards, season: s.season }] : []); }
   if (q.startsWith('anideck_saves')) { const s = db.saves[q.split('eq.')[1]]; return reply(200, s ? [{ save: s }] : []); }
-  if (q.startsWith('anideck_trades') && o.method === 'POST') { db.trades.push({ ...body[0], from_user: 'moi', status: 'pending', updated_at: new Date().toISOString() }); return reply(201); }
+  if (q.startsWith('anideck_trades') && o.method === 'POST') { db.trades.push({ ...body[0], from_user: 'moi', status: 'pending', created_at: new Date().toISOString(), updated_at: new Date().toISOString() }); return reply(201); }
   if (q.startsWith('anideck_trades')) return reply(200, db.trades);
   if (q === 'rpc/anideck_answer') {
     const t = db.trades.find(x => x.id === body.trade && x.status === 'pending');
@@ -78,6 +81,32 @@ app.whenReady().then(async () => {
   let code = 0;
   try {
     while (!win) await sleep(50);
+    if (SAISON) {
+      const jour = n => new Date(Date.now() + n * 864e5).toISOString();
+      db.saves.moi = ancienne; db.saves.ami = ancienne;
+      db.trades.push({ id: 'v1', from_user: 'ami', to_user: 'moi', give: [G.cardInfo(chars[9])], want: [], status: 'accepted', created_at: jour(-1), updated_at: jour(-1) });
+      db.trades.push({ id: 'v2', from_user: 'ami', to_user: 'moi', give: [G.cardInfo(chars[9])], want: [], status: 'pending', created_at: jour(-1), updated_at: jour(-1) });
+      await until('!!S && S.online === "network"');
+      db.down = false;
+      await sync();
+      let st = (await js('api.state()')).data;
+      assert.deepStrictEqual([st.save.cards.length, st.save.shards, st.save.opened, st.save.reset, st.charges.n, st.online], [0, 0, 0, true, 6, 'ok'], 'tout repart de zéro');
+      assert.deepStrictEqual([db.saves.moi.season, Object.keys(db.saves.moi.cards).length, Object.keys(db.saves.moi.unlocked).length], [G.SEASON, 0, 1], 'en ligne aussi, succès gardés');
+      assert.strictEqual(JSON.parse(fs.readFileSync(path.join(DATA, `save-moi-avant-saison-${G.SEASON}.json`))).opened, 12, 'copie de l\'ancienne collection');
+      assert.strictEqual((await js('api.trades()')).data.length, 0, 'anciens échanges cachés');
+      assert.strictEqual((await js(`api.friendCards('ami')`)).data.cards.length, 0, 'ancien deck d\'un ami caché');
+      await js(`go('packs')`); await sleep(500);
+      fs.writeFileSync(path.join(OUT, 'saison.png'), (await win.webContents.capturePage()).toPNG());
+      assert.ok((await js(`api.open('free')`)).ok);
+      db.saves.moi = ancienne; // un autre PC resté en 1.0.2 renvoie l'ancien deck
+      account.signedIn = false; await sync();
+      account.signedIn = true; await sync(); // relit la collection en ligne
+      assert.strictEqual((await js('api.state()')).data.save.opened, 1, 'l\'ancien deck ne revient pas');
+      assert.strictEqual(saved().opened, 1);
+      assert.strictEqual(db.saves.moi.opened, 1, 'et il est remplacé en ligne');
+      console.log('saison : OK');
+      return app.exit(0);
+    }
     await until('!!S && S.online === "network"');
     assert.strictEqual(db.pushes, 0, 'serveur injoignable : rien envoyé');
     db.down = false;
@@ -87,7 +116,7 @@ app.whenReady().then(async () => {
     assert.deepStrictEqual(Object.keys(db.saves.moi.cards), ['1', '2', '3']);
 
     // je propose : ma carte est mise de côté, puis l'ami accepte
-    db.saves.ami = { cards: { 50: { ...G.cardInfo(chars[49]), n: 1 } } };
+    db.saves.ami = { season: G.SEASON, cards: { 50: { ...G.cardInfo(chars[49]), n: 1 } } };
     assert.strictEqual((await js(`api.friendCards('ami')`)).data.cards[0].tier, 3);
     assert.ok((await js(`api.offer('ami', [1], [{ id: 50, name: 'P50' }])`)).ok);
     assert.deepStrictEqual(await mine(), { 2: 1, 3: 1 });
@@ -104,7 +133,7 @@ app.whenReady().then(async () => {
     assert.deepStrictEqual(await mine(), { 2: 1, 3: 1, 50: 1 });
 
     // l'ami propose : j'accepte
-    db.trades.push({ id: 'x3', from_user: 'ami', to_user: 'moi', give: [G.cardInfo(chars[9])], want: [G.cardInfo(chars[2])], status: 'pending', updated_at: new Date().toISOString() });
+    db.trades.push({ id: 'x3', from_user: 'ami', to_user: 'moi', give: [G.cardInfo(chars[9])], want: [G.cardInfo(chars[2])], status: 'pending', created_at: new Date().toISOString(), updated_at: new Date().toISOString() });
     const list = await js('api.trades()');
     assert.strictEqual(list.data.find(t => t.id === 'x3').other.name, 'Léa');
     assert.ok((await js(`api.answer('x3', 'accepted')`)).ok);
@@ -114,13 +143,13 @@ app.whenReady().then(async () => {
     assert.deepStrictEqual(saved().escrow, {});
 
     // carte que je n'ai pas
-    db.trades.push({ id: 'x4', from_user: 'ami', to_user: 'moi', give: [G.cardInfo(chars[8])], want: [G.cardInfo(chars[70])], status: 'pending', updated_at: new Date().toISOString() });
+    db.trades.push({ id: 'x4', from_user: 'ami', to_user: 'moi', give: [G.cardInfo(chars[8])], want: [G.cardInfo(chars[70])], status: 'pending', created_at: new Date().toISOString(), updated_at: new Date().toISOString() });
     await js('api.trades()');
     assert.ok(!(await js(`api.answer('x4', 'accepted')`)).ok);
     assert.strictEqual(db.trades[3].status, 'pending');
 
     // carte d'un animé absent de ma liste : sa rareté est gardée
-    db.trades.push({ id: 'x5', from_user: 'ami', to_user: 'moi', give: [{ id: 5555, name: 'Ailleurs', tier: 4 }], want: [], status: 'pending', updated_at: new Date().toISOString() });
+    db.trades.push({ id: 'x5', from_user: 'ami', to_user: 'moi', give: [{ id: 5555, name: 'Ailleurs', tier: 4 }], want: [], status: 'pending', created_at: new Date().toISOString(), updated_at: new Date().toISOString() });
     await js('api.trades()');
     assert.ok((await js(`api.answer('x5', 'accepted')`)).ok);
     assert.strictEqual((await js('api.state()')).data.save.cards.find(c => c.id === 5555).tier, 4);

@@ -121,3 +121,4 @@ dl { display: grid; grid-template-columns: 130px 1fr; gap: 6px 12px; } dt { colo
 @media (prefers-reduced-motion: reduce) { *, *::before { animation: none !important; transition: none !important; } }
 /* Grands albums (plus de 1 000 cartes) : les cartes hors de l'écran ne sont ni dessinées ni chargées */
 .grid .card { content-visibility: auto; }
+.note { max-width: 900px; margin: 0 0 18px; padding: 12px 16px; border-radius: 8px; background: var(--panel2); line-height: 1.5; }

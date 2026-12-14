@@ -37,7 +37,15 @@ function writeJson(name, data) {
   fs.renameSync(file(name) + '.tmp', file(name));
 }
 const saveName = uid => `save-${uid || 'local'}.json`;
-const loadSave = uid => ({ ...G.emptySave(), ...readJson(saveName(uid), {}), userId: uid || null });
+function loadSave(uid) {
+  const raw = readJson(saveName(uid), null);
+  if (!raw) return { ...G.emptySave(), userId: uid || null };
+  if (G.current(raw)) return { ...G.emptySave(), ...raw, userId: uid || null };
+  const s = G.newSeason({ ...raw, userId: uid || null });
+  if (s.since) writeJson(saveName(uid).replace('.json', `-avant-saison-${G.SEASON}.json`), raw); // l'ancienne collection reste sur le PC
+  writeJson(saveName(uid), s);
+  return s;
+}
 
 /* ---------------------------------- Collection ---------------------------------- */
 let pushTimer = null;
@@ -189,13 +197,19 @@ async function doSync() {
     const r = await cloud.pullSave(account);
     onlineState = r.ok ? 'ok' : r.reason;
     pulled = r.ok;
+    const old = r.ok && r.save && !G.current(r.save); // collection en ligne d'avant la remise à zéro : jamais reprise
+    if (old) {
+      if (!save.since && G.isEmpty(save)) save = { ...G.newSeason(r.save), userId: uid };
+      r.save = null;
+      save.updatedAt = save.updatedAt || Date.now();
+    }
     if (r.ok && r.save && (r.save.updatedAt || 0) > (save.updatedAt || 0)) save = { ...G.emptySave(), ...r.save, userId: uid };
     else if ((r.ok || r.reason === 'missing-table') && G.isEmpty(save) && !(r.save && !G.isEmpty({ ...G.emptySave(), ...r.save })) && !G.isEmpty(local)) {
       save = { ...local, userId: uid };
       fs.rmSync(file(saveName(null)), { force: true });
     }
     writeJson(saveName(uid), save);
-    if (r.ok && !G.isEmpty(save)) await pushNow();
+    if (r.ok && (old || !G.isEmpty(save))) await pushNow();
   } else if (!uid) {
     onlineState = 'no-account';
     pulled = false;
@@ -215,6 +229,7 @@ async function syncTrades() {
   const r = await cloud.trades(account, Object.keys(save.escrow));
   if (save.userId !== owner) return { ok: false, reason: 'no-account' };
   if (!r.ok) return r;
+  r.rows = r.rows.filter(t => !G.isStale(save, t));
   tradeRows = r.rows;
   let changed = G.settle(save, r.rows, owner);
   // échange jamais arrivé au serveur (connexion coupée) : les cartes reviennent
@@ -275,7 +290,7 @@ function state() {
     version: app.getVersion(), tiers: G.TIERS, rules: G.RULES, online: onlineState, signedIn: !!save.userId,
     total: pool.chars.length,
     albums: pool.albums.map(a => { const l = albumChars(a.id); return { id: a.id, title: titleOf(a), cover: a.cover, year: a.year, genres: a.genres, size: l.length, have: ownedIn(a.id), removable: removable(a), price: l.length >= G.RULES.packSize ? G.albumPrice(l) : 0 }; }),
-    save: { cards: Object.values(save.cards).map(x => ({ ...x, tier: tierOf(x.id) })), shards: save.shards, opened: save.opened, pity: save.pity },
+    save: { cards: Object.values(save.cards).map(x => ({ ...x, tier: tierOf(x.id) })), shards: save.shards, opened: save.opened, pity: save.pity, reset: !!save.since && !save.opened },
     charges: { n: c.n, next: c.n >= G.RULES.maxCharges ? null : c.at + G.RULES.rechargeMs },
     daily: { genre: daily, done: save.daily === G.dayKey() },
   };

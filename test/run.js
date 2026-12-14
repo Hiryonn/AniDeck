@@ -38,6 +38,18 @@ test('raretés corrigées à la main : elles passent avant les règles', () => {
   const t = G.castTiers([{ id: 1e7, role: 'MAIN', place: 0 }, { id: 1e7 + 1, role: 'BACKGROUND', place: 1 }], { [1e7]: 2, [1e7 + 1]: 5 });
   assert.deepStrictEqual([...t.values()], [2, 5]);
 });
+test('remise à zéro : une seule fois, succès et animés gardés', () => {
+  const old = { v: 1, cards: { 5: { id: 5, n: 2 } }, shards: 900, opened: 40, animes: [900], unlocked: { recycleur: 'x' }, escrow: { a: {} }, updatedAt: 999 };
+  const s = G.newSeason(old, 5000);
+  assert.ok(G.isEmpty(s) && G.current(s));
+  assert.deepStrictEqual([s.shards, s.opened, s.animes, s.unlocked, s.escrow, s.since, s.updatedAt], [0, 0, [900], { recycleur: 'x' }, {}, 5000, 0]);
+  assert.strictEqual(G.newSeason(s), s);
+  assert.strictEqual(G.newSeason({ cards: {}, opened: 0 }, 5000).since, 0);
+  // un ancien échange accepté ne redonne pas de carte, un nouveau si
+  const t = (id, created) => ({ id, created, from: 'b', to: 'a', status: 'accepted', give: [{ id: 7, name: 'x', tier: 1 }], want: [] });
+  assert.ok(!G.settle(s, [t('1', 4000)], 'a'));
+  assert.ok(G.settle(s, [t('2', 6000)], 'a') && s.cards[7]);
+});
 test('tirage : 5 cartes différentes, dernière carte garantie', () => {
   for (let i = 0; i < 2000; i++) {
     const p = G.draw(chars, rng);

@@ -73,6 +73,7 @@ function viewPacks() {
   const c = S.charges, R = S.rules;
   const left = R.pity - S.save.pity;
   $('#view').innerHTML = `<h1>Boosters</h1><p class="sub">${R.packSize} personnages par booster. ${plural(S.save.cards.length, 'personnage')} sur ${num(S.total)} dans ta collection.</p>
+    ${S.save.reset ? '<p class="note"><b>Nouveau départ pour tout le monde.</b> Les raretés ont été refaites et il y a bien plus de personnages : toutes les collections repartent de zéro. Tes succès et les animés que tu as ajoutés sont gardés, et ta réserve de boosters est pleine.</p>' : ''}
     <div class="packs">
       ${packHtml('free', `<b>${c.n} / ${R.maxCharges}</b> boosters gratuits<br><span id="next"></span>`, 'Ouvrir', !c.n)}
       ${packHtml('daily', `Booster du jour, gratuit.<br>Une carte ${esc(tierName(R.dailyMinTier))} ou mieux est garantie.`, S.daily.done ? 'Déjà ouvert, reviens demain' : 'Ouvrir', S.daily.done)}

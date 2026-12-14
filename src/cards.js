@@ -251,7 +251,17 @@ function dailyGenre(day, genres) {
 }
 
 /* ---------------------------------- Collection ---------------------------------- */
-const emptySave = () => ({ v: 1, userId: null, cards: {}, shards: 0, charges: null, daily: '', pity: 0, opened: 0, traded: 0, recycled: 0, escrow: {}, done: [], animes: [], unlocked: {}, updatedAt: 0 });
+// Augmenter SEASON remet à zéro la collection de tous les joueurs, une fois, à leur premier lancement.
+const SEASON = 2; // 2 : raretés et personnages refaits (1.0.3)
+const current = s => !!s && s.season === SEASON;
+/** Collection d'une ancienne saison -> collection vide. Restent : les succès et les animés ajoutés.
+ *  updatedAt à 0 : une collection de la nouvelle saison, commencée sur un autre PC, passe toujours devant. */
+function newSeason(save, now = Date.now()) {
+  if (current(save)) return save;
+  const s = { ...emptySave(), userId: save.userId || null, animes: save.animes || [], unlocked: save.unlocked || {} };
+  return isEmpty({ ...emptySave(), ...save }) ? s : { ...s, since: now };
+}
+const emptySave = () => ({ v: 1, season: SEASON, since: 0, userId: null, cards: {}, shards: 0, charges: null, daily: '', pity: 0, opened: 0, traded: 0, recycled: 0, escrow: {}, done: [], animes: [], unlocked: {}, updatedAt: 0 });
 const isEmpty = s => !s.opened && !Object.keys(s.cards).length;
 // Aussi appliqué aux cartes venues d'un ami : rien d'autre que des champs connus, au bon type
 const cardInfo = c => ({
@@ -288,9 +298,12 @@ function recycle(save, tierOf, ids = null) {
 /* ----------------------------------- Échanges -----------------------------------
  * Proposer un échange met mes cartes de côté (escrow). Le serveur garde l'état de
  * l'échange ; chaque joueur applique le résultat une seule fois sur sa collection. */
+// Échange d'avant la remise à zéro : ses cartes n'existent plus (sauf s'il a mes cartes de côté, donc récent)
+const isStale = (save, t) => t.created < save.since && !save.escrow[t.id];
 function settle(save, trades, uid) {
   let changed = false;
   for (const t of trades) {
+    if (isStale(save, t)) continue;
     if (t.from === uid && save.escrow[t.id] && t.status !== 'pending') {
       for (const c of t.status === 'accepted' ? t.want : t.give) addCard(save, c);
       if (t.status === 'accepted') save.traded++;
@@ -351,4 +364,4 @@ function groupAlbums(medias, groups = GROUPS) {
   return new Map(medias.map(m => [m.id, find(m.id)]));
 }
 
-module.exports = { TIERS, RULES, value, dayKey, HEROES, LEADS, castTiers, draw, expectedValue, albumPrice, charges, dailyGenre, emptySave, isEmpty, cardInfo, cleanCards, addCard, takeCard, recycle, settle, groupAlbums, CORE };
+module.exports = { TIERS, RULES, value, dayKey, HEROES, LEADS, castTiers, draw, expectedValue, albumPrice, charges, dailyGenre, SEASON, current, newSeason, emptySave, isEmpty, cardInfo, cleanCards, addCard, takeCard, recycle, isStale, settle, groupAlbums, CORE };
