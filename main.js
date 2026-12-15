@@ -58,6 +58,7 @@ function commit() {
   stampTiers();
   const done = G.completeAlbums(save, albumCounts());
   const missions = G.completeMissions(save);
+  const dailyDone = G.completeDaily(save);
   const mc = monthCard();
   if (mc && G.completeQuest(save, withAlbum(mc))) send('succes', [`Quête du mois réussie : ${mc.name}, édition spéciale, rejoint ta collection`]);
   G.refreshShowcase(save, tierOf); // une carte échangée quitte la vitrine
@@ -66,7 +67,8 @@ function commit() {
   succes.mirror(succes.launcherDir(), save.unlocked);
   if (fresh.length) send('succes', fresh.map(a => `Succès débloqué : ${a.name}`));
   if (done.length) send('succes', done.map(a => `Album complété : ${a.title} (+${a.gain} éclats)`));
-  if (missions.length) send('succes', missions.map(m => `Mission de la semaine réussie : ${m.name} (+1 booster bonus)`));
+  if (missions.length) send('succes', missions.map(m => `Quête de la semaine réussie : ${m.name} (+1 booster bonus)`));
+  if (dailyDone.length) send('succes', dailyDone.map(q => `Quête du jour réussie : ${q.name} (+${q.gain} éclats)`));
   if (save.userId) { clearTimeout(pushTimer); pushTimer = setTimeout(pushNow, 10000); }
 }
 async function pushNow() {
@@ -444,6 +446,7 @@ function state() {
     month: (() => { const mc = monthCard(); return mc && { card: withAlbum(mc), key: G.monthKey(), quest: G.quest(save), have: !!save.cards[mc.id], alt: !!(save.cards[mc.id] && save.cards[mc.id].alt) }; })(),
     bonus: save.bonusPacks || 0,
     missions: G.missions(save),
+    daily: G.daily(save),
     watch: (save.watchPacks || []).map(w => { const a = albumWith(w.media); return a && { media: w.media, title: titleOf(a), cover: a.cover }; }).filter(Boolean),
     aniwatch: !!aniwatch.dataDir(app.getPath('appData')),
     anidle: { done: !!(save.anidle && save.anidle.day === G.dayKey() && anidle.over(save.anidle)), best: anidle.REWARDS[0], tries: anidle.MAX_TRIES, streak: anidle.streak(save, G.dayKey()) },

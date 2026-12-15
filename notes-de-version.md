@@ -8,6 +8,10 @@
   Laisse ce fichier vide (seulement ce commentaire) pour écrire les nouveautés en une ligne.
 -->
 
+## Quêtes
+
+- Nouvel onglet **Quêtes** : quêtes du jour (des éclats), quêtes de la semaine (des boosters bonus) et la quête de la carte du mois, avec leur progression.
+
 ## Cartes et albums
 
 - Les **albums thématiques** sont retirés. Les badges déjà gagnés restent dans ta vitrine.

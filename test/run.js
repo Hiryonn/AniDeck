@@ -251,6 +251,18 @@ test('carte du mois : quête qui la garantit une fois, édition spéciale gardé
   assert.strictEqual(G.recycle(s, () => 5, null, 42), 2 * 200 * G.RULES.monthRecycle);
   assert.ok(G.quest(s, new Date(2027, 0, 2).getTime()).steps.every(q => !q.n)); // nouveau mois
 });
+test('quêtes du jour : remises à zéro à minuit, éclats une seule fois', () => {
+  const s = G.emptySave(), t = new Date(2026, 11, 15, 10).getTime();
+  G.track(s, 'opened', 3, t); G.track(s, 'recycled', 9, t);
+  assert.deepStrictEqual(G.completeDaily(s, t).map(q => q.id), ['j-boosters']);
+  assert.strictEqual(s.shards, 30);
+  G.track(s, 'recycled', 1, t);
+  assert.deepStrictEqual(G.completeDaily(s, t).map(q => q.id), ['j-recyclage']);
+  assert.strictEqual(G.completeDaily(s, t).length, 0);
+  assert.strictEqual(s.shards, 50);
+  assert.ok(G.daily(s, new Date(2026, 11, 16, 0, 5).getTime()).every(q => !q.n && !q.done)); // lendemain
+  assert.strictEqual(s.week.recycled, 10); // la semaine compte aussi
+});
 test('dates : semaine du lundi, genre du jour stable et varié', () => {
   const g = ['A', 'B', 'C', 'D', 'E', 'F'];
   assert.strictEqual(G.pickOfDay('2026-12-12', g), G.pickOfDay('2026-12-12', g.slice().reverse()));
