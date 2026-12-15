@@ -216,7 +216,7 @@ test('missions de la semaine : compteurs du lundi, un booster bonus par mission,
   const next = sun + 3 * 3600 * 1000; // lundi suivant
   assert.ok(G.missions(s, next).every(m => !m.done && !m.n));
 });
-test('AniWatch : animés finis seulement, ceux déjà finis au départ sans booster', () => {
+test('AniWatch : animés finis seulement, ceux finis avant dans la réserve (5 par jour)', () => {
   const W = require('../src/aniwatch');
   const lib = { animes: [
     { title: 'Fini', anilistId: 1, seasons: [{ episodes: [{ id: 'a' }, { id: 'b' }] }] },
@@ -227,12 +227,24 @@ test('AniWatch : animés finis seulement, ceux déjà finis au départ sans boos
   const prog = { a: { watched: true }, b: { watched: true }, c: { watched: true }, e: { watched: true }, f: { watched: true } };
   assert.deepStrictEqual(W.finished(lib, prog).map(a => a.media), [1, 4]);
   const s = G.emptySave();
-  assert.deepStrictEqual(W.fresh(s, W.finished(lib, prog)), []); // premier passage
+  // premier passage : les animés déjà finis comptent aussi, marqués « past » (réserve)
+  const first = W.fresh(s, W.finished(lib, prog));
+  assert.deepStrictEqual(first.map(a => [a.media, a.past]), [[1, true], [4, true]]);
+  first.forEach(a => W.reward(s, a, a.media, 'x'));
+  assert.ok(s.watchPacks.every(w => w.past));
+  // sauvegarde de la 1.2/1.3 (animés finis notés sans booster) : ils sont repris une fois
+  const old = { ...G.emptySave(), watchDone: [1, 4], watchV: 0 };
+  assert.strictEqual(W.fresh(old, W.finished(lib, prog)).length, 2);
+  assert.strictEqual(W.fresh(old, W.finished(lib, prog)).length, 2); // pas encore récompensés
   prog.d = { watched: true };
   const f = W.fresh(s, W.finished(lib, prog));
-  assert.deepStrictEqual(f.map(a => a.media), [2]);
+  assert.deepStrictEqual(f.map(a => [a.media, !!a.past]), [[2, false]]);
   assert.ok(W.reward(s, f[0], 2, 'En cours'));
-  assert.deepStrictEqual([W.fresh(s, W.finished(lib, prog)).length, s.watchPacks.length], [0, 1]);
+  assert.deepStrictEqual([W.fresh(s, W.finished(lib, prog)).length, s.watchPacks.length, s.watchPacks[2].past], [0, 3, undefined]);
+  // réserve : 5 par jour
+  for (let i = 0; i < W.PAST_PER_DAY; i++) W.usePast(s, '2026-12-15');
+  assert.throws(() => W.usePast(s, '2026-12-15'), /demain/);
+  assert.strictEqual(W.pastLeft(s, '2026-12-16'), W.PAST_PER_DAY);
 });
 test('carte du mois : quête qui la garantit une fois, édition spéciale gardée, doublons ×2', () => {
   const s = G.emptySave(), now = new Date(2026, 11, 15, 12).getTime(), card = { id: 42, name: 'Mikoto', tier: 5 };

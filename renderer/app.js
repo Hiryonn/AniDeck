@@ -65,13 +65,26 @@ const EMBLEM = {
   update: `<circle r="40" fill="#fff"/><path class="ink" d="M0-27L24 0H10V26H-10V0H-24Z"/><path d="${SPARK}" fill="#fff" transform="translate(36-36) scale(.34)"/>`,
   mix: `<g fill="#fff"><path d="${SPARK}" transform="translate(-6 4)"/><path d="${SPARK}" transform="translate(38-34) scale(.42)" fill-opacity=".8"/><path d="${SPARK}" transform="translate(-42 38) scale(.3)" fill-opacity=".7"/></g>`,
 };
-const packSize = kind => (kind === 'update' ? S.rules.updateSize : S.rules.packSize);
+const packSize = kind => (kind === 'update' ? S.rules.updateSize : kind === 'watch' ? S.rules.watchSize : S.rules.packSize);
+// kind 'watch' : l'aspect d'un booster d'album, avec ses 3 cartes
 function boosterHtml(kind, title, cover = '') {
+  const size = packSize(kind);
+  if (kind === 'watch') kind = 'album';
   return `<span class="booster k-${kind}"><span class="b-top"></span><span class="b-body"><span class="b-art" style="${kind === 'album' ? bg(cover) : ''}"></span>
     <span class="b-brand">Ani<b>Deck</b></span>${EMBLEM[kind] ? `<svg viewBox="-70 -70 140 140" aria-hidden="true">${EMBLEM[kind]}</svg>` : ''}
-    <span class="b-name">${esc(title)}</span><span class="b-count">${packSize(kind)} cartes</span></span></span>`;
+    <span class="b-name">${esc(title)}</span><span class="b-count">${size} cartes</span></span></span>`;
 }
 const boosterTitle = (kind, album) => kind === 'free' ? 'Casting' : kind === 'update' ? 'Mise à jour' : kind === 'bonus' ? 'Bonus' : kind === 'watch' ? (S.watch.find(w => w.media === +album) || { title: '' }).title : kind === 'mix' ? 'Séance bonus' : kind === 'daily' ? (S.daily.theme ? genre(S.daily.theme.name) : 'Surprise') : (S.albums.find(a => a.id === +album) || { title: '' }).title;
+const WATCH_SHOWN = 8; // boosters AniWatch affichés à la fois
+// Réserve AniWatch : un booster par animé fini avant la 1.4, quelques-uns par jour
+function reserveHtml() {
+  const past = S.watch.filter(w => w.past), next = past[0];
+  if (!next) return '';
+  const ok = S.watchLeft > 0;
+  return `<div class="pack"><button class="b-open" data-open="watch" data-album="${next.media}" tabindex="-1" aria-hidden="true" ${ok ? '' : 'disabled'}>${boosterHtml('watch', next.title, next.cover)}</button>
+    <p><b>Réserve AniWatch : ${plural(past.length, 'booster')}</b>, un par animé déjà fini dans AniWatch.<br>${ok ? `Encore ${num(S.watchLeft)} à ouvrir aujourd'hui` : 'Reviens demain pour les suivants'} (${S.watchPerDay} par jour).</p>
+    <button class="btn main" data-open="watch" data-album="${next.media}" ${ok ? '' : 'disabled'}>${ok ? 'Ouvrir' : 'Reviens demain'}</button></div>`;
+}
 function packHtml(kind, sub, button, disabled) {
   return `<div class="pack"><button class="b-open" data-open="${kind}" tabindex="-1" aria-hidden="true" ${disabled ? 'disabled' : ''}>${boosterHtml(kind, boosterTitle(kind))}</button>
     <p>${sub}</p><button class="btn main" data-open="${kind}" ${disabled ? 'disabled' : ''}>${button}</button></div>`;
@@ -89,7 +102,9 @@ function viewPacks() {
       ${packHtml('update', `<b>${S.update}</b> booster${S.update > 1 ? 's' : ''} Mise à jour.<br>Offert à chaque nouvelle version d'AniDeck : ${R.updateSize} cartes, dont une ${esc(tierName(R.updateMinTier))} ou mieux garantie.`, S.update ? 'Ouvrir' : 'À la prochaine mise à jour', !S.update)}
     </div>
     ${S.bonus || S.watch.length ? `<h2>Boosters gagnés</h2><div class="packs">${S.bonus ? packHtml('bonus', `<b>${S.bonus}</b> booster${S.bonus > 1 ? 's' : ''} bonus, gagné${S.bonus > 1 ? 's' : ''} avec les quêtes de la semaine.<br>Une carte ${esc(tierName(R.dailyMinTier))} ou mieux garantie.`, 'Ouvrir') : ''}
-      ${S.watch.map(w => `<div class="pack"><button class="b-open" data-open="watch" data-album="${w.media}" tabindex="-1" aria-hidden="true">${boosterHtml('album', w.title, w.cover)}</button><p>Fini dans AniWatch : un booster de cet album, offert.</p><button class="btn main" data-open="watch" data-album="${w.media}">Ouvrir</button></div>`).join('')}</div>` : ''}
+      ${S.watch.filter(w => !w.past).slice(0, WATCH_SHOWN).map(w => `<div class="pack"><button class="b-open" data-open="watch" data-album="${w.media}" tabindex="-1" aria-hidden="true">${boosterHtml('watch', w.title, w.cover)}</button><p>Fini dans AniWatch : ${R.watchSize} cartes de cet album, offertes.</p><button class="btn main" data-open="watch" data-album="${w.media}">Ouvrir</button></div>`).join('')}
+      ${reserveHtml()}</div>
+      ${S.watch.filter(w => !w.past).length > WATCH_SHOWN ? `<p class="sub">Et ${plural(S.watch.filter(w => !w.past).length - WATCH_SHOWN, 'autre booster')} AniWatch : ils apparaissent ici au fur et à mesure que tu ouvres ceux-ci.</p>` : ''}` : ''}
     ${questsLeft() ? `<p class="note"><b>Quêtes :</b> ${plural(questsLeft(), 'quête')} en cours aujourd'hui, cette semaine et ce mois-ci. <a data-go="quests">Voir les quêtes</a></p>` : ''}
     ${S.aniwatch ? '' : '<p class="sub">Astuce : avec AniWatch installé sur ce PC, chaque animé que tu y finis te donne un booster de son album.</p>'}
     ${S.anidle.done ? '' : `<p class="note"><b>Anidle du jour :</b> devine le personnage mystère à partir d'indices et gagne jusqu'à ${num(S.anidle.best)} éclats. <a data-go="anidle">Jouer</a></p>`}
@@ -381,7 +396,7 @@ function viewRules() {
     <h2>L'Anidle</h2><p>Chaque jour, un personnage mystère, le même pour tout le monde, choisi parmi les cartes ${esc(tierName(3))} à ${esc(tierName(5))}. Tu as ${S.anidle.tries} essais et un nouvel indice après chaque mauvaise réponse : rareté et rôle, genres, studio et année, initiales, animé, puis l'image floutée. Plus tu trouves tôt, plus tu gagnes d'éclats. Trouver plusieurs jours d'affilée ajoute un bonus de série : +10 éclats par jour, 60 au plus. Une journée manquée ou perdue remet la série à zéro.</p>
     <h2>La carte du mois</h2><p>Chaque mois, une carte ${esc(tierName(4))} ou ${esc(tierName(5))}, la même pour tout le monde. Elle peut tomber dans n'importe quel booster sauf ceux d'un album (${num(R.monthOdds)} % de chance par booster), et pendant son mois ses doublons valent ${R.monthRecycle} fois plus d'éclats. La quête du mois (${S.month ? S.month.quest.steps.map(q => esc(q.name.toLowerCase())).join(' et ') : ''}) la garantit et donne en plus son édition spéciale, qui ne s'échange pas : un cadre doré daté du mois, à montrer dans ta vitrine.</p>
     <h2>Les quêtes</h2><p>Dans l'onglet <a data-go="quests">Quêtes</a>. Chaque jour : ${S.daily.map(q => `${esc(q.name.toLowerCase())} (+${num(q.gain)} éclats)`).join(', ')}. Chaque lundi : ${S.missions.map(m => esc(m.name.toLowerCase())).join(', ')}, chacune donne un booster bonus (une carte ${esc(tierName(R.dailyMinTier))} ou mieux garantie). Et chaque mois, la quête de la carte du mois.</p>
-    <h2>AniWatch</h2><p>Si AniWatch est installé sur le même PC, chaque animé que tu y finis te donne un booster de son album, une seule fois. Les animés déjà finis avant ne comptent pas.</p>
+    <h2>AniWatch</h2><p>Si AniWatch est installé sur le même PC, chaque animé que tu y finis te donne un booster de ${S.rules.watchSize} cartes de son album, une seule fois. Les animés que tu avais déjà finis vont dans ta réserve AniWatch (un booster par album déjà dans le jeu), à ouvrir ${S.watchPerDay} par jour.</p>
     <h2>Les éclats</h2><p>Ils se gagnent seulement en jouant : en recyclant des doublons, en complétant des albums et avec l'Anidle. Il n'y a rien à acheter avec de l'argent.</p>
     <h2>Les personnages</h2><p>Le jeu contient une sélection de plus de 1 000 animés. Pour tous les autres, cherche l'animé dans <a data-go="albums">Albums</a> et ajoute-le. Ses personnages rejoignent alors tes boosters.</p>
     <p class="sub">AniDeck ${esc(S.version)}. Images et fiches : AniList (API publique, usage non commercial). AniDeck n'est lié ni à AniList, ni aux auteurs des œuvres.</p></div>`;
@@ -408,7 +423,7 @@ async function openPack(kind, album) {
   drawn = r.cards;
   const o = $('#overlay');
   o.className = 'overlay opening';
-  o.innerHTML = `<button class="tear" data-tear aria-label="Déchirer le booster">${boosterHtml(kind === 'watch' ? 'album' : kind, title, cover)}</button><div class="tools"><button class="btn main" data-tear>Déchirer le booster</button></div>`;
+  o.innerHTML = `<button class="tear" data-tear aria-label="Déchirer le booster">${boosterHtml(kind, title, cover)}</button><div class="tools"><button class="btn main" data-tear>Déchirer le booster</button></div>`;
   $('#overlay .btn').focus();
 }
 function tearPack() {
