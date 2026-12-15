@@ -14,6 +14,9 @@ const themes = require('./src/themes');
 const succes = require('./src/succes');
 const translate = require('./src/translate');
 const frtitles = require('./src/frtitles');
+const anidle = require('./src/anidle');
+const collections = require('./src/collections');
+const aniwatch = require('./src/aniwatch');
 
 let win = null, ednid = null, DATA_DIR = '';
 let account = null;
@@ -54,13 +57,17 @@ function stampTiers() { for (const c of Object.values(save.cards)) c.tier = tier
 function commit() {
   save.updatedAt = Date.now();
   stampTiers();
-  const done = G.completeAlbums(save, albumCounts());
+  const done = [...G.completeAlbums(save, albumCounts()), ...G.completeAlbums(save, themeCounts())];
+  const missions = G.completeMissions(save);
+  const mc = monthCard();
+  if (mc && G.completeQuest(save, withAlbum(mc))) send('succes', [`Quête du mois réussie : ${mc.name}, édition spéciale, rejoint ta collection`]);
   G.refreshShowcase(save, tierOf); // une carte échangée quitte la vitrine
   const fresh = succes.update(save, tierOf, albumCounts());
   writeJson(saveName(save.userId), save);
   succes.mirror(succes.launcherDir(), save.unlocked);
   if (fresh.length) send('succes', fresh.map(a => `Succès débloqué : ${a.name}`));
   if (done.length) send('succes', done.map(a => `Album complété : ${a.title} (+${a.gain} éclats)`));
+  if (missions.length) send('succes', missions.map(m => `Mission de la semaine réussie : ${m.name} (+1 booster bonus)`));
   if (save.userId) { clearTimeout(pushTimer); pushTimer = setTimeout(pushNow, 10000); }
 }
 async function pushNow() {
@@ -72,6 +79,10 @@ async function pushNow() {
   onlineState = r.ok ? 'ok' : r.reason;
 }
 const ownedIn = id => albumChars(id).filter(c => save.cards[c.id]).length;
+// Albums thématiques : refaits avec la liste des personnages
+let themes_ = [];
+const themeChars = id => { const t = themes_.find(x => x.id === id); return t ? t.ids.map(i => byId.get(i)).filter(Boolean) : []; };
+const themeCounts = () => themes_.map(t => ({ id: t.id, ids: [t.id], title: t.title, cover: t.cover, owned: t.ids.filter(id => save.cards[id]).length, total: t.ids.length }));
 const albumCounts = () => pool.albums.map(a => ({ id: a.id, ids: a.ids, title: titleOf(a), cover: a.cover, owned: ownedIn(a.id), total: albumChars(a.id).length }));
 
 /* --------------------------------- Personnages --------------------------------- */
@@ -80,6 +91,7 @@ function setPool(p) {
   byId = new Map(p.chars.map(c => [c.id, c]));
   byAlbum = new Map();
   for (const c of p.chars) { if (!byAlbum.has(c.album)) byAlbum.set(c.album, []); byAlbum.get(c.album).push(c); }
+  themes_ = collections.list(p.chars, new Map(p.albums.map(a => [a.id, a])));
 }
 const titleOf = a => a.name || a.fr || (texts['w2' + a.id] || {}).fr || a.title.english || a.title.romaji;
 function rebuild() {
@@ -150,7 +162,7 @@ const albumChars = id => byAlbum.get(id) || [];
 
 function openPack(kind, albumId) {
   const R = G.RULES;
-  let chars = pool.chars, minLast = R.lastMinTier, price = 0;
+  let chars = pool.chars, minLast = R.lastMinTier, price = 0, size = R.packSize;
   save.charges = G.charges(save.charges);
   if (kind === 'free') {
     if (save.charges.n < 1) throw new Error('Plus de booster gratuit pour le moment.');
@@ -161,6 +173,21 @@ function openPack(kind, albumId) {
     if (t) chars = themes.charsOf(t, pool.medias.values(), chars);
     minLast = R.dailyMinTier;
     save.daily = G.dayKey();
+  } else if (kind === 'update') {
+    if (!(save.updatePacks > 0)) throw new Error("Plus de booster Mise à jour : il en arrive un à chaque nouvelle version d'AniDeck.");
+    save.updatePacks--;
+    minLast = R.updateMinTier;
+    size = R.updateSize;
+  } else if (kind === 'bonus') {
+    if (!(save.bonusPacks > 0)) throw new Error('Plus de booster bonus : réussis une mission de la semaine pour en gagner.');
+    save.bonusPacks--;
+    minLast = R.dailyMinTier;
+  } else if (kind === 'watch') {
+    const i = (save.watchPacks || []).findIndex(w => w.media === +albumId);
+    const a = i >= 0 && albumWith(save.watchPacks[i].media);
+    if (!a) throw new Error("Ce booster AniWatch n'est plus disponible.");
+    save.watchPacks = save.watchPacks.filter((_, k) => k !== i);
+    chars = albumChars(a.id);
   } else if (kind === 'mix') price = R.mixPrice;
   else if (kind === 'album') {
     chars = albumChars(+albumId);
@@ -170,19 +197,104 @@ function openPack(kind, albumId) {
   if (save.shards < price) throw new Error(`Il te manque ${price - save.shards} éclats.`);
   save.shards -= price;
 
-  const sure = kind !== 'album' && save.pity >= R.pity - 1 && chars.some(c => c.tier === 5);
-  const cards = G.draw(chars, rng, { minLast, sure });
+  const sure = kind !== 'album' && kind !== 'watch' && save.pity >= R.pity - 1 && chars.some(c => c.tier === 5);
+  const cards = G.draw(chars, rng, { minLast, sure, size });
+  // carte du mois : peut tomber dans n'importe quel booster sauf ceux d'un album, à la place de la première carte
+  const mc = monthCard();
+  if (mc && kind !== 'album' && kind !== 'watch' && cards.length && !cards.some(c => c.id === mc.id) && rng() * 100 < R.monthOdds) cards[0] = mc;
   save.pity = cards.some(c => c.tier === 5) ? 0 : save.pity + 1;
   save.opened++;
   const out = cards.map(({ series, ...c }) => {
     const x = { ...c, ...(rng() * 100 < R.holo ? { holo: 1 } : {}) };
-    return { ...x, isNew: G.addCard(save, withAlbum(x)) };
+    return { ...x, isNew: G.addCard(save, withAlbum(x)), ...(mc && c.id === mc.id ? { month: true } : {}) };
   });
+  G.track(save, 'opened');
+  G.track(save, 'fresh', out.filter(c => c.isNew).length);
   commit();
   ednidLink.addStat('anideck_opened', 1).catch(() => {});
   return { cards: out, state: state() };
 }
 const withAlbum = c => { const a = pool.albums.find(x => x.id === c.album); return { ...c, albumTitle: a ? titleOf(a) : '' }; };
+
+// Nouvelle version lancée : un booster « Mise à jour » (gardé dans la collection, donc suivi d'un PC à l'autre)
+function grantUpdate() {
+  if (!G.grantUpdate(save, app.getVersion())) return;
+  commit();
+  send('succes', [`AniDeck ${app.getVersion()} : un booster Mise à jour de ${G.RULES.updateSize} cartes t'attend`]);
+}
+
+/* ------------------------------------ AniWatch ------------------------------------ */
+let watching = false;
+async function checkAniwatch() {
+  if (watching || (save.userId && !pulled)) return; // collection en ligne pas encore lue
+  watching = true;
+  try {
+    const list = aniwatch.scan(app.getPath('appData'));
+    if (!list) return;
+    const first = !Array.isArray(save.watchDone);
+    const fresh = aniwatch.fresh(save, list);
+    const got = [];
+    for (const a of fresh) {
+      let album = a.ids.map(albumWith).find(Boolean);
+      if (!album) {
+        try { await addAnime(a.media); album = albumWith(a.media); } catch (e) { if (!/personnages|maximum/.test(e.message)) continue; } // hors ligne : on réessaiera
+      }
+      if (aniwatch.reward(save, a, album ? album.ids[0] : null, album ? titleOf(album) : null)) got.push(titleOf(album));
+    }
+    if (first || fresh.length) commit();
+    if (got.length) { send('succes', got.map(t => `Fini dans AniWatch : un booster ${t} t'attend`)); send('state', state()); }
+  } finally { watching = false; }
+}
+
+/* ---------------------------------- Carte du mois ---------------------------------- */
+// Une Légendaire ou Mythique des animés livrés avec le jeu : la même pour tout le monde
+let basePool = null; // animés livrés avec le jeu seulement (Anidle, carte du mois)
+let monthKey_ = '', monthCard_ = null;
+function monthCard() {
+  const key = G.monthKey();
+  if (key !== monthKey_) {
+    basePool = basePool || pools.assemble(pools.BASE);
+    const list = basePool.chars.filter(c => c.tier >= 4 && c.image);
+    const id = G.pickOfDay('carte-du-mois' + key, list.map(c => String(c.id)));
+    const c = list.find(x => String(x.id) === id);
+    monthKey_ = key;
+    monthCard_ = c || null;
+  }
+  return monthCard_ && (({ series, ...c }) => c)(monthCard_);
+}
+
+/* ------------------------------------- Anidle ------------------------------------- */
+// Seulement les animés livrés avec le jeu : le même personnage pour tout le monde, quels que soient les ajouts
+let anidleDay = '', anidleAnswer = null;
+function anidleToday() {
+  const day = G.dayKey();
+  if (day !== anidleDay) {
+    basePool = basePool || pools.assemble(pools.BASE);
+    anidleDay = day;
+    anidleAnswer = anidle.answerOf(day, basePool.chars);
+  }
+  if (!anidleAnswer) throw new Error("Pas d'Anidle aujourd'hui.");
+  const a = anidleAnswer, album = basePool.albums.find(x => x.id === a.album);
+  const { series, ...card } = a;
+  return { day, answer: { ...card, albumTitle: album ? titleOf(album) : '' }, clues: anidle.clues(a, album && { ...album, title: titleOf(album) }, t => G.TIERS[t - 1].name) };
+}
+function anidleState() {
+  const t = anidleToday();
+  return anidle.view(save, t.day, t.answer, t.clues);
+}
+function anidleGuess(name) {
+  const t = anidleToday();
+  name = String(name || '').trim();
+  if (name && !anidle.known(name, [...basePool.chars, ...pool.chars])) throw new Error('Personnage inconnu : choisis un nom dans la liste.');
+  const before = (save.anidle && save.anidle.day === t.day ? save.anidle.tries : []).map(anidle.norm);
+  if (name && before.includes(anidle.norm(name))) throw new Error('Tu as déjà proposé ce personnage.');
+  const g = anidle.play(save, t.day, t.answer, name);
+  if (g.won) G.track(save, 'anidle');
+  commit();
+  if (g.won) ednidLink.addStat('anideck_anidle', 1).catch(() => {});
+  return { anidle: anidleState(), state: state() };
+}
+const anidleSuggest = q => { anidleToday(); return anidle.suggest(q, [...basePool.chars, ...pool.chars]); };
 
 /* ------------------------------------ En ligne ------------------------------------ */
 let syncing = null;
@@ -217,6 +329,8 @@ async function doSync() {
     if (save.userId) save = loadSave(null);
   }
   rebuild();
+  grantUpdate();
+  await checkAniwatch().catch(() => {});
   // totaux du classement et défis d'album : calculés aussi pour une collection d'avant la 1.1
   if ((pulled || !uid) && !G.isEmpty(save) && G.cleanShowcase(save.showcase).owned !== Object.keys(save.cards).length) commit();
   if (uid && onlineState === 'ok') await syncTrades();
@@ -332,6 +446,14 @@ function state() {
     me: myName(),
     charges: { n: c.n, next: c.n >= G.RULES.maxCharges ? null : c.at + G.RULES.rechargeMs },
     daily: { theme: daily, done: save.daily === G.dayKey() },
+    update: save.updatePacks || 0,
+    month: (() => { const mc = monthCard(); return mc && { card: withAlbum(mc), key: G.monthKey(), quest: G.quest(save), have: !!save.cards[mc.id], alt: !!(save.cards[mc.id] && save.cards[mc.id].alt) }; })(),
+    bonus: save.bonusPacks || 0,
+    missions: G.missions(save),
+    watch: (save.watchPacks || []).map(w => { const a = albumWith(w.media); return a && { media: w.media, title: titleOf(a), cover: a.cover }; }).filter(Boolean),
+    aniwatch: !!aniwatch.dataDir(app.getPath('appData')),
+    themes: themeCounts().map(t => ({ ...t, desc: themes_.find(x => x.id === t.id).desc, size: t.total, have: t.owned, reward: G.albumReward(t.total), done: !!save.completed[t.id] })),
+    anidle: { done: !!(save.anidle && save.anidle.day === G.dayKey() && anidle.over(save.anidle)), best: anidle.REWARDS[0], tries: anidle.MAX_TRIES, streak: anidle.streak(save, G.dayKey()) },
   };
 }
 // Fiches déjà ouvertes : gardées sur le PC, rien n'est redemandé à AniList
@@ -372,7 +494,14 @@ function registerIpc() {
   });
   handle('state', () => state());
   handle('pack:open', openPack);
-  handle('cards:recycle', ids => { const gain = G.recycle(save, tierOf, ids ? ids.map(Number) : null); if (gain) commit(); return { gain, state: state() }; });
+  handle('cards:recycle', ids => {
+    const before = save.recycled;
+    const mc = monthCard();
+    const gain = G.recycle(save, tierOf, ids ? ids.map(Number) : null, mc ? mc.id : 0);
+    G.track(save, 'recycled', save.recycled - before);
+    if (gain) commit();
+    return { gain, state: state() };
+  });
   handle('cards:sheet', sheet);
   handle('friends', async () => must(await cloud.friends(account)).rows);
   handle('friends:cards', async id => { const r = must(await cloud.friendCards(account, id)); return { plays: r.plays, cards: r.cards.map(c => ({ ...c, tier: (byId.get(c.id) || c).tier })) }; });
@@ -380,7 +509,10 @@ function registerIpc() {
   handle('showcase:friends', friendShowcases);
   handle('showcase:copy', copyShowcase);
   handle('ranking', ranking);
-  handle('album', id => albumChars(+id).map(({ series, ...c }) => c));
+  handle('anidle', anidleState);
+  handle('anidle:guess', anidleGuess);
+  handle('anidle:suggest', anidleSuggest);
+  handle('album', id => (collections.isTheme(id) ? themeChars(id) : albumChars(+id)).map(({ series, ...c }) => c));
   handle('animes:search', searchAnimes);
   handle('animes:add', addAnime);
   handle('animes:remove', removeAlbum);
@@ -428,6 +560,7 @@ app.whenReady().then(() => {
     if (pulled) syncTrades().catch(() => {});
     else if (save.userId && onlineState !== 'missing-table') syncAccount().catch(() => {});
     fetchAdded();
+    checkAniwatch().catch(() => {});
   }, 60 * 1000);
 });
 

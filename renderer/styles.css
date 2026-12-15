@@ -44,7 +44,7 @@ input { background: var(--panel); border: 1px solid var(--line); border-radius: 
 @keyframes spin { to { transform: rotate(1turn); } }
 
 /* Boosters : un sachet brillant, soudé en haut et en bas. Tailles en cqw : le sachet garde ses proportions partout */
-.packs { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 22px; margin-bottom: 24px; }
+.packs { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 22px; margin-bottom: 24px; }
 .pack { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 24px 18px 18px; display: flex; flex-direction: column; }
 .pack p { color: var(--muted); line-height: 1.6; flex: 1; } .pack p b { color: var(--text); } .pack .btn { text-align: center; }
 .b-open { width: 210px; margin: 0 auto 4px; transition: transform .2s; } .b-open:hover:not(:disabled) { transform: translateY(-6px) rotate(-1.5deg); } .b-open:disabled { filter: saturate(.35) brightness(.7); }
@@ -143,3 +143,28 @@ dl { display: grid; grid-template-columns: 130px 1fr; gap: 6px 12px; } dt { colo
 /* Classement */
 .rank { list-style: none; padding: 0; max-width: 760px !important; } .rank li { display: flex; align-items: center; gap: 14px; padding: 10px 16px; margin-bottom: 6px; border-radius: 8px; background: var(--panel); border: 1px solid var(--line); } .rank .me { border-color: var(--blue); }
 .rank small { display: block; color: var(--muted); margin-top: 2px; } .pos { width: 30px; font-size: 17px; color: var(--muted); } .score { font-size: 20px; } .p1 .pos, .p1 .score { color: var(--t4); } .p2 .pos { color: var(--text); } .p3 .pos { color: var(--t5); }
+
+/* Booster « Mise à jour » et Anidle */
+.k-update { --a: #5fe0b4; --b: #0d6b6b; }
+.a-clues { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 10px; }
+.a-clues li { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; min-height: 74px; }
+.a-clues small { display: block; color: var(--muted); margin-bottom: 6px; } .a-clues b { font-size: 16px; }
+.a-clues li.c3 { border-color: var(--t3); } .a-clues li.c4 { border-color: var(--t4); } .a-clues li.c5 { border-color: var(--t5); }
+.a-locked { border-style: dashed !important; opacity: .55; } .a-locked b { color: var(--muted); font-size: 14px !important; font-weight: 400; }
+.a-img { display: block; position: relative; width: 120px; aspect-ratio: 5/7; overflow: hidden; border-radius: 6px; margin-top: 4px; }
+.a-img i { position: absolute; inset: -16px; background: center/cover; filter: blur(9px) saturate(.6); }
+.a-tries { display: flex; flex-wrap: wrap; gap: 8px; margin: 4px 0 16px; } .a-try { padding: 5px 10px; border-radius: 14px; background: var(--panel2); color: var(--muted); } .a-try.ok { color: var(--on-blue); background: var(--t3); }
+.a-guess { align-items: flex-start; } .a-field { position: relative; display: flex; }
+.a-sugg { position: absolute; top: 100%; left: 0; right: 0; z-index: 5; background: var(--panel); border-radius: 6px; box-shadow: 0 8px 20px rgba(0, 0, 0, .4); overflow: hidden; }
+.a-sugg button { display: block; width: 100%; padding: 8px 12px; } .a-sugg button:hover, .a-sugg button:focus-visible { background: var(--panel2); }
+.a-end { display: flex; gap: 26px; align-items: center; margin-bottom: 18px; } .a-end .card { width: 180px; flex: none; cursor: default; } .a-end h2 { margin-top: 0; }
+.k-bonus { --a: #ff8fc8; --b: #8a1d6b; }
+.missions { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 10px; margin-bottom: 22px; }
+.mission { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; } .mission small { display: block; color: var(--muted); margin: 4px 0 8px; } .mission.full { border-color: var(--t4); }
+/* Carte du mois : édition spéciale (cadre doré animé, date du mois) */
+.month { display: flex; gap: 24px; align-items: flex-start; margin-bottom: 10px; } .month > .card { width: 170px; flex: none; } .month p { margin: 0 0 10px; line-height: 1.5; } .month .missions { margin-bottom: 0; }
+.card.alt { --c: #f5d27a; box-shadow: 0 0 0 1px #fff3c4, 0 0 18px rgba(245, 200, 90, .55); }
+.card.alt .art { filter: saturate(1.25) contrast(1.08); }
+.alt-frame { position: absolute; inset: 0; pointer-events: none; border: 6px solid transparent; border-image: linear-gradient(135deg, #fff3c4, #d39a2b 30%, #fff3c4 50%, #b37a14 70%, #fff3c4) 1; animation: altGlow 4s linear infinite alternate; }
+.alt-tag { position: absolute; top: 8px; left: 8px; right: 8px; padding: 3px 6px; border-radius: 4px; background: linear-gradient(90deg, #b37a14, #f5d27a); color: #2a1d05; font-size: 10.5px; font-weight: 700; text-align: center; text-transform: uppercase; letter-spacing: .03em; }
+@keyframes altGlow { to { filter: hue-rotate(-18deg) brightness(1.15); } }

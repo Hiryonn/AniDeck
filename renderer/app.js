@@ -37,9 +37,13 @@ async function run(p) { // réponse { ok, data } ; l'erreur s'affiche en bas
 const tierName = t => S.tiers[t - 1].name;
 
 /* ------------------------------------- Cartes ------------------------------------- */
+const MONTHS = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
+const monthName = k => `${MONTHS[+k.slice(5, 7) - 1]} ${k.slice(0, 4)}`;
+// Doublons de la carte du mois : éclats ×2 pendant son mois
+const dupValue = c => c.spare * S.tiers[c.tier - 1].value * (S.month && S.month.card.id === c.id ? S.rules.monthRecycle : 1);
 function cardHtml(c, { count = 0, locked = false, attr = '', badge = '' } = {}) {
-  return `<button class="card t${c.tier} ${locked ? 'locked' : ''} ${c.holo ? 'holo' : ''}" ${attr} title="${esc(locked ? 'Pas encore obtenue' : `${c.name} · ${tierName(c.tier)}${c.holo ? ' brillante' : ''}`)}">
-    <span class="art" style="${bg(c.image)}"></span><span class="shine"></span>${c.holo ? '<span class="foil"></span>' : ''}
+  return `<button class="card t${c.tier} ${locked ? 'locked' : ''} ${c.holo ? 'holo' : ''} ${c.alt && !locked ? 'alt' : ''}" ${attr} title="${esc(locked ? 'Pas encore obtenue' : `${c.name} · ${tierName(c.tier)}${c.holo ? ' brillante' : ''}${c.alt ? ` · édition carte du mois ${monthName(c.alt)}` : ''}`)}">
+    <span class="art" style="${bg(c.image)}"></span><span class="shine"></span>${c.holo ? '<span class="foil"></span>' : ''}${c.alt && !locked ? `<span class="alt-frame"></span><span class="alt-tag">Carte du mois · ${esc(monthName(c.alt))}</span>` : ''}
     ${count > 1 ? `<span class="count">×${count}</span>` : ''}${badge}
     <span class="plate"><b>${esc(c.name)}</b><small>${c.holo ? `✦ ${esc(tierName(c.tier))} brillante` : `${'★'.repeat(c.tier)} ${esc(tierName(c.tier))}`}</small></span></button>`;
 }
@@ -49,7 +53,7 @@ function go(v, extra = {}) { Object.assign(V, { view: v, album: null }, extra); 
 function render() {
   if (drawn || $('.flip:not(.up)')) return; // la page derrière montrerait déjà les cartes du booster
   document.querySelectorAll('nav [data-go]').forEach(b => b.classList.toggle('on', b.dataset.go === V.view));
-  ({ packs: viewPacks, cards: viewCards, albums: V.album ? viewAlbum : viewAlbums, showcase: viewShowcase, trades: viewTrades, ranking: viewRanking, rules: viewRules })[V.view]();
+  ({ packs: viewPacks, cards: viewCards, albums: V.album ? viewAlbum : viewAlbums, showcase: viewShowcase, trades: viewTrades, ranking: viewRanking, rules: viewRules, anidle: viewAnidle })[V.view]();
 }
 
 /* Sachets dessinés en CSS et SVG. Celui d'un album montre l'affiche de la série. */
@@ -57,14 +61,17 @@ const SPARK = 'M0-50Q9-9 42 0Q9 9 0 50Q-9 9-42 0Q-9-9 0-50Z';
 const EMBLEM = {
   free: `<g fill="#fff" fill-opacity=".5"><rect x="-27" y="-44" width="54" height="80" rx="8" transform="rotate(-20 0 52)"/><rect x="-27" y="-44" width="54" height="80" rx="8" transform="rotate(20 0 52)"/></g><rect x="-30" y="-48" width="60" height="86" rx="9" fill="#fff"/><path class="ink" d="${SPARK}" transform="translate(0 -5) scale(.52)"/>`,
   daily: `<g stroke="#fff" stroke-opacity=".55" stroke-width="5" stroke-linecap="round">${[...Array(12)].map((_, i) => `<path d="M0-47V-${i % 2 ? 56 : 62}" transform="rotate(${i * 30})"/>`).join('')}</g><circle r="38" fill="#fff"/><path class="ink" d="${SPARK}" transform="scale(.56)"/>`,
+  bonus: `<path d="M-34-12H34V40H-34Z" fill="#fff"/><path d="M-40-26H40V-8H-40Z" fill="#fff"/><path class="ink" d="M-6-26H6V40H-6Z"/><path d="M0-27C-10-50-34-44-22-30ZM0-27C10-50 34-44 22-30Z" fill="none" stroke="#fff" stroke-width="6"/>`,
+  update: `<circle r="40" fill="#fff"/><path class="ink" d="M0-27L24 0H10V26H-10V0H-24Z"/><path d="${SPARK}" fill="#fff" transform="translate(36-36) scale(.34)"/>`,
   mix: `<g fill="#fff"><path d="${SPARK}" transform="translate(-6 4)"/><path d="${SPARK}" transform="translate(38-34) scale(.42)" fill-opacity=".8"/><path d="${SPARK}" transform="translate(-42 38) scale(.3)" fill-opacity=".7"/></g>`,
 };
+const packSize = kind => (kind === 'update' ? S.rules.updateSize : S.rules.packSize);
 function boosterHtml(kind, title, cover = '') {
   return `<span class="booster k-${kind}"><span class="b-top"></span><span class="b-body"><span class="b-art" style="${kind === 'album' ? bg(cover) : ''}"></span>
     <span class="b-brand">Ani<b>Deck</b></span>${EMBLEM[kind] ? `<svg viewBox="-70 -70 140 140" aria-hidden="true">${EMBLEM[kind]}</svg>` : ''}
-    <span class="b-name">${esc(title)}</span><span class="b-count">${S.rules.packSize} cartes</span></span></span>`;
+    <span class="b-name">${esc(title)}</span><span class="b-count">${packSize(kind)} cartes</span></span></span>`;
 }
-const boosterTitle = (kind, album) => kind === 'free' ? 'Casting' : kind === 'mix' ? 'Séance bonus' : kind === 'daily' ? (S.daily.theme ? genre(S.daily.theme.name) : 'Surprise') : (S.albums.find(a => a.id === +album) || { title: '' }).title;
+const boosterTitle = (kind, album) => kind === 'free' ? 'Casting' : kind === 'update' ? 'Mise à jour' : kind === 'bonus' ? 'Bonus' : kind === 'watch' ? (S.watch.find(w => w.media === +album) || { title: '' }).title : kind === 'mix' ? 'Séance bonus' : kind === 'daily' ? (S.daily.theme ? genre(S.daily.theme.name) : 'Surprise') : (S.albums.find(a => a.id === +album) || { title: '' }).title;
 function packHtml(kind, sub, button, disabled) {
   return `<div class="pack"><button class="b-open" data-open="${kind}" tabindex="-1" aria-hidden="true" ${disabled ? 'disabled' : ''}>${boosterHtml(kind, boosterTitle(kind))}</button>
     <p>${sub}</p><button class="btn main" data-open="${kind}" ${disabled ? 'disabled' : ''}>${button}</button></div>`;
@@ -79,9 +86,25 @@ function viewPacks() {
       ${packHtml('free', `<b>${c.n} / ${R.maxCharges}</b> boosters gratuits<br><span id="next"></span>`, 'Ouvrir', !c.n)}
       ${packHtml('daily', `Booster du jour, gratuit${S.daily.theme ? `.<br>Thème : ${THEME[S.daily.theme.kind]} <b>${esc(genre(S.daily.theme.name))}</b>` : ''}.<br>Une carte ${esc(tierName(R.dailyMinTier))} ou mieux est garantie.`, S.daily.done ? 'Déjà ouvert, reviens demain' : 'Ouvrir', S.daily.done)}
       ${packHtml('mix', `Tous les personnages.<br>Pour jouer sans attendre.`, `Ouvrir pour ${R.mixPrice} éclats`, S.save.shards < R.mixPrice)}
+      ${packHtml('update', `<b>${S.update}</b> booster${S.update > 1 ? 's' : ''} Mise à jour.<br>Offert à chaque nouvelle version d'AniDeck : ${R.updateSize} cartes, dont une ${esc(tierName(R.updateMinTier))} ou mieux garantie.`, S.update ? 'Ouvrir' : 'À la prochaine mise à jour', !S.update)}
     </div>
+    ${S.bonus || S.watch.length ? `<h2>Boosters gagnés</h2><div class="packs">${S.bonus ? packHtml('bonus', `<b>${S.bonus}</b> booster${S.bonus > 1 ? 's' : ''} bonus, gagné${S.bonus > 1 ? 's' : ''} avec les missions de la semaine.<br>Une carte ${esc(tierName(R.dailyMinTier))} ou mieux garantie.`, 'Ouvrir') : ''}
+      ${S.watch.map(w => `<div class="pack"><button class="b-open" data-open="watch" data-album="${w.media}" tabindex="-1" aria-hidden="true">${boosterHtml('album', w.title, w.cover)}</button><p>Fini dans AniWatch : un booster de cet album, offert.</p><button class="btn main" data-open="watch" data-album="${w.media}">Ouvrir</button></div>`).join('')}</div>` : ''}
+    ${S.month ? monthHtml(S.month) : ''}
+    <h2>Missions de la semaine</h2><p class="sub">Chaque mission réussie donne un booster bonus. Nouvelles missions chaque lundi.</p>
+    <div class="missions">${S.missions.map(m => `<div class="mission ${m.done ? 'full' : ''}"><b>${esc(m.name)}</b><small>${m.done ? 'Réussie ✓ · booster bonus gagné' : `${num(m.n)} / ${num(m.goal)}`}</small><span class="bar"><i style="width:${(m.n / m.goal) * 100}%"></i></span></div>`).join('')}</div>
+    ${S.aniwatch ? '' : '<p class="sub">Astuce : avec AniWatch installé sur ce PC, chaque animé que tu y finis te donne un booster de son album.</p>'}
+    ${S.anidle.done ? '' : `<p class="note"><b>Anidle du jour :</b> devine le personnage mystère à partir d'indices et gagne jusqu'à ${num(S.anidle.best)} éclats. <a data-go="anidle">Jouer</a></p>`}
     <p class="sub">Carte ${esc(tierName(5))} garantie dans ${left > 1 ? `${left} boosters au plus` : 'le prochain booster'} (boosters d'album non compris). Pour viser une série précise, ouvre son <a data-go="albums">album</a>.</p>`;
   tick();
+}
+function monthHtml(m) {
+  const c = owned.get(m.card.id), R = S.rules;
+  const steps = m.quest.steps.map(q => `<div class="mission ${q.n >= q.goal ? 'full' : ''}"><b>${esc(q.name)}</b><small>${num(q.n)} / ${num(q.goal)}</small><span class="bar"><i style="width:${(q.n / q.goal) * 100}%"></i></span></div>`).join('');
+  return `<h2>Carte du mois : ${esc(monthName(m.key))}</h2><div class="month">${cardHtml({ ...m.card, ...(c || {}), alt: m.alt ? m.key : '' }, { locked: !m.have, attr: m.have ? `data-card="${m.card.id}"` : 'tabindex="-1"' })}
+    <div class="grow"><p><b>${esc(m.card.name)}</b>${m.card.albumTitle ? `, de ${esc(m.card.albumTitle)}` : ''} · ${esc(tierName(m.card.tier))}</p>
+    <p class="sub">Elle peut tomber dans n'importe quel booster (${num(R.monthOdds)} % de chance, sauf boosters d'album) et ses doublons valent ${R.monthRecycle} fois plus d'éclats jusqu'à la fin du mois. La quête du mois la garantit, avec son édition spéciale à montrer dans ta vitrine.</p>
+    ${m.quest.done ? '<p class="c4"><b>Quête du mois réussie : édition spéciale obtenue ✓</b></p>' : `<div class="missions">${steps}</div>`}</div></div>`;
 }
 function tick() {
   const el = $('#next');
@@ -95,7 +118,7 @@ setInterval(tick, 15000);
 
 const tierBar = () => `<div class="seg">${[{ id: 0, name: 'Toutes' }, ...S.tiers].map(t => `<button class="${V.tier === t.id ? 'on' : ''}" data-tier="${t.id}">${esc(t.name)}</button>`).join('')}</div>`;
 function viewCards() {
-  const gain = S.save.cards.reduce((n, c) => n + c.spare * S.tiers[c.tier - 1].value, 0);
+  const gain = S.save.cards.reduce((n, c) => n + dupValue(c), 0);
   $('#view').innerHTML = `<h1>Collection</h1><p class="sub">${plural(S.save.cards.length, 'personnage')} sur ${num(S.total)}.</p>
     <div class="tools"><input id="q" placeholder="Chercher un personnage ou un animé…" value="${esc(V.q)}">${tierBar()}
       <button class="btn ${V.holo ? 'on' : ''}" data-holo aria-pressed="${V.holo}">Brillantes</button>
@@ -138,19 +161,23 @@ function drawFound() {
   const rows = V.found.rows;
   el.innerHTML = !rows ? '<div class="loader"></div>' : `<h2>Résultats pour « ${esc(V.found.q)} »</h2>${rows.length ? `<div class="albums">${rows.map(a => `<div class="album"><span class="cover" style="${bg(a.cover)}"></span><span><b>${esc(a.title)}</b><small>${esc([FORMAT[a.format], a.year].filter(Boolean).join(' · '))}</small>${a.album ? `<button class="btn" data-album-open="${a.album}">Voir l'album</button>` : `<button class="btn main" data-add="${a.id}">Ajouter</button>`}</span></div>`).join('')}</div>` : '<div class="empty">Aucun animé trouvé. Essaie le titre japonais ou anglais.</div>'}<h2>Tes albums</h2>`;
 }
+const albumRow = a => { const n = a.have; return `<button class="album ${n === a.size ? 'full' : ''}" data-album-open="${a.id}"><span class="cover" style="${bg(a.cover)}"></span><span><b>${esc(a.title)}</b><small>${n} / ${a.size}${a.done ? ' · Défi réussi ✓' : a.reward ? ` · Défi : +${num(a.reward)} éclats` : ''}</small><span class="bar"><i style="width:${(n / a.size) * 100}%"></i></span></span></button>`; };
 function drawAlbums() {
   const rows = S.albums.filter(a => a.size && a.title.toLowerCase().includes(V.aq.trim().toLowerCase()))
     .sort((a, b) => b.have / b.size - a.have / a.size || a.title.localeCompare(b.title, 'fr'));
-  $('#list').innerHTML = rows.length ? `<div class="albums">${rows.slice(0, V.max).map(a => { const n = a.have; return `<button class="album ${n === a.size ? 'full' : ''}" data-album-open="${a.id}"><span class="cover" style="${bg(a.cover)}"></span><span><b>${esc(a.title)}</b><small>${n} / ${a.size}${a.done ? ' · Défi réussi ✓' : a.reward ? ` · Défi : +${num(a.reward)} éclats` : ''}</small><span class="bar"><i style="width:${(n / a.size) * 100}%"></i></span></span></button>`; }).join('')}</div>${rows.length > V.max ? `<p class="more"><button class="btn" data-more>Afficher plus d'albums (${num(rows.length - V.max)})</button></p>` : ''}` : '<div class="empty">Aucun de tes albums ne correspond. Clique sur « Chercher dans tous les animés » pour l\'ajouter.</div>';
+  const themes = S.themes.filter(a => a.title.toLowerCase().includes(V.aq.trim().toLowerCase()));
+  $('#list').innerHTML = (themes.length ? `<h2>Albums thématiques</h2><div class="albums themes">${themes.map(albumRow).join('')}</div>${rows.length ? '<h2>Albums par série</h2>' : ''}` : '')
+    + (rows.length ? `<div class="albums">${rows.slice(0, V.max).map(albumRow).join('')}</div>${rows.length > V.max ? `<p class="more"><button class="btn" data-more>Afficher plus d'albums (${num(rows.length - V.max)})</button></p>` : ''}` : themes.length ? '' : '<div class="empty">Aucun de tes albums ne correspond. Clique sur « Chercher dans tous les animés » pour l\'ajouter.</div>');
 }
 async function viewAlbum() {
-  const a = S.albums.find(x => x.id === V.album);
+  const a = S.albums.find(x => x.id === V.album) || S.themes.find(x => x.id === V.album);
   if (!a) return go('albums');
+  if (!a.genres) a.genres = []; // album thématique : plusieurs séries
   const r = await run(api.album(a.id));
   if (!r || V.view !== 'albums' || V.album !== a.id) return;
   const list = r.sort(byRarity);
   const n = list.filter(c => owned.has(c.id)).length;
-  $('#view').innerHTML = `<button class="btn" data-go="albums">← Tous les albums</button><div class="album-head">${a.price ? boosterHtml('album', a.title, a.cover) : ''}<div><h1>${esc(a.title)}</h1><p class="sub">${n} / ${a.size} · ${a.genres.map(genre).map(esc).join(', ')}</p>${a.done ? '<p class="c4"><b>Défi réussi : badge gagné pour ta vitrine</b></p>' : a.reward ? `<p>Défi : complète l'album pour gagner <b>${num(a.reward)} éclats</b> et un badge dans ta vitrine.</p>` : ''}
+  $('#view').innerHTML = `<button class="btn" data-go="albums">← Tous les albums</button><div class="album-head">${a.price ? boosterHtml('album', a.title, a.cover) : ''}<div><h1>${esc(a.title)}</h1><p class="sub">${n} / ${a.size} · ${a.desc ? esc(a.desc) : a.genres.map(genre).map(esc).join(', ')}</p>${a.done ? '<p class="c4"><b>Défi réussi : badge gagné pour ta vitrine</b></p>' : a.reward ? `<p>Défi : complète l'album pour gagner <b>${num(a.reward)} éclats</b> et un badge dans ta vitrine.</p>` : ''}
     ${a.price ? `<div class="tools"><button class="btn main" data-open="album" data-album="${a.id}" ${S.save.shards < a.price ? 'disabled' : ''}>Ouvrir un booster de cet album (${num(a.price)} éclats)</button>${a.removable ? `<button class="btn" data-remove="${a.id}">Retirer cet album</button>` : ''}</div>` : a.removable ? `<div class="tools"><button class="btn" data-remove="${a.id}">Retirer cet album</button></div>` : ''}</div></div>
     <div class="grid">${list.map(c => { const o = owned.get(c.id); return cardHtml({ ...c, holo: o && o.holo }, { count: o ? o.n : 0, locked: !o, attr: o ? `data-card="${c.id}"` : 'disabled' }); }).join('')}</div>`;
 }
@@ -277,6 +304,57 @@ async function viewRanking() {
   }).join('')}</ol>` : '<div class="empty">Personne n\'a encore de cartes. <a data-go="packs">Ouvre un booster</a> pour prendre la tête.</div>';
 }
 
+/* ------------------------------------- Anidle ------------------------------------- */
+let anidleToken = 0, anidleData = null, suggestToken = 0;
+async function viewAnidle() {
+  const tok = ++anidleToken;
+  if (!anidleData) $('#view').innerHTML = '<h1>Anidle</h1><div class="loader"></div>';
+  const r = await api.anidle();
+  if (tok !== anidleToken || V.view !== 'anidle') return;
+  if (!r.ok) { $('#view').innerHTML = `<h1>Anidle</h1><div class="empty">${esc(r.error)}</div>`; return; }
+  drawAnidle(r.data);
+}
+function clueHtml(c, i) {
+  const body = c.k === 'image' ? `<span class="a-img"><i style="${bg(c.image)}"></i></span>` : c.k === 'genres' ? esc(c.genres.map(genre).join(', ') || 'Inconnus') : esc(c.text);
+  return `<li class="${c.k === 'tier' ? `c${c.tier}` : ''}"><small>Indice ${i + 1} · ${esc(c.label)}</small><b>${body}</b></li>`;
+}
+function drawAnidle(a) {
+  anidleData = a;
+  const left = a.max - a.tries.length, next = a.rewards[a.tries.length];
+  const tries = a.tries.map((t, i) => `<span class="a-try ${a.won && i === a.tries.length - 1 ? 'ok' : ''}">${a.won && i === a.tries.length - 1 ? '✓' : '✗'} ${esc(t || 'Passé')}</span>`).join('');
+  const locked = Array.from({ length: a.max - a.clues.length }, (_, i) => `<li class="a-locked"><small>Indice ${a.clues.length + i + 1}</small><b>Après ${a.clues.length + i} essai${a.clues.length + i > 1 ? 's' : ''}</b></li>`).join('');
+  const end = !a.done ? '' : `<div class="a-end">${cardHtml(a.answer, { attr: owned.has(a.answer.id) ? `data-card="${a.answer.id}"` : 'tabindex="-1"' })}<div><h2>${a.won ? `Bravo, trouvé en ${plural(a.tries.length, 'essai')} !` : 'Perdu pour aujourd\'hui'}</h2>
+    <p>C'était <b>${esc(a.answer.name)}</b>${a.answer.albumTitle ? `, de <b>${esc(a.answer.albumTitle)}</b>` : ''}.</p>${a.won ? `<p class="c4"><b>+${num(a.gain)} éclats</b>${a.bonus ? ` (dont ${num(a.bonus)} de bonus de série)` : ''}</p>` : ''}<p class="sub">Un nouveau personnage à deviner demain.</p></div></div>`;
+  const streak = a.streak ? `<p class="note"><b>Série : ${plural(a.streak, 'jour')} d'affilée.</b> ${a.won ? (a.bonus ? `Bonus de série gagné aujourd'hui : +${num(a.bonus)} éclats.` : 'Reviens demain pour un bonus de série.') : `Trouve aujourd'hui pour garder ta série${a.nextBonus ? ` et gagner +${num(a.nextBonus)} éclats de bonus` : ''}.`}</p>` : `<p class="note">Trouve le personnage plusieurs jours d'affilée : +${num(a.streakStep)} éclats de bonus par jour de série (${num(a.streakMax)} au plus).</p>`;
+  $('#view').innerHTML = `<h1>Anidle</h1><p class="sub">Chaque jour, un personnage ${esc(tierName(3))}, ${esc(tierName(4))} ou ${esc(tierName(5))} à deviner, le même pour tout le monde. Un nouvel indice après chaque mauvaise réponse. Éclats gagnés : ${a.rewards.map((g, i) => `${num(g)} au ${i ? `${i + 1}e` : '1er'} essai`).join(', ')}.</p>
+    ${streak}${end}<ol class="a-clues">${a.clues.map(clueHtml).join('')}${locked}</ol>${tries ? `<div class="a-tries">${tries}</div>` : ''}
+    ${a.done ? '' : `<div class="tools a-guess"><div class="grow a-field"><input id="ag" placeholder="Nom du personnage…" autocomplete="off" aria-label="Nom du personnage"><div id="as" class="a-sugg"></div></div>
+      <button class="btn main" data-guess>Proposer (${num(next)} éclats)</button><button class="btn" data-skip>${left > 1 ? 'Passer : indice suivant' : 'Abandonner'}</button></div>`}`;
+  const inp = $('#ag');
+  if (!inp) return;
+  inp.oninput = async () => {
+    const tok = ++suggestToken, q = inp.value;
+    const r = q.trim().length < 2 ? { ok: true, data: [] } : await api.anidleSuggest(q);
+    if (tok !== suggestToken || !$('#as')) return;
+    $('#as').innerHTML = (r.ok ? r.data : []).map(n => `<button data-pick-name="${esc(n)}">${esc(n)}</button>`).join('');
+  };
+  inp.onkeydown = e => { if (e.key === 'Enter') { const first = $('#as button'); if (first && !anidleSure(inp.value)) inp.value = first.dataset.pickName; guessAnidle(inp.value); } };
+  inp.focus();
+}
+const anidleSure = v => [...document.querySelectorAll('#as button')].some(b => b.dataset.pickName.toLowerCase() === v.trim().toLowerCase());
+let guessing = false;
+async function guessAnidle(name) {
+  if (guessing || (name !== '' && !name.trim())) return;
+  guessing = true;
+  const r = await run(api.anidleGuess(name));
+  guessing = false;
+  if (!r) return;
+  setState(r.state);
+  if (V.view !== 'anidle') return;
+  drawAnidle(r.anidle);
+  if (r.anidle.won) toast(`Trouvé ! +${num(r.anidle.gain)} éclats`);
+}
+
 function viewRules() {
   const R = S.rules;
   $('#view').innerHTML = `<div class="text"><h1>Règles</h1>
@@ -285,8 +363,13 @@ function viewRules() {
     <p>La dernière carte d'un booster est toujours ${esc(tierName(R.lastMinTier))} ou mieux. Si un booster ne contient pas une rareté, la plus proche la remplace.</p>
     <h2>Les cartes brillantes</h2><p>Chaque carte tirée a ${num(R.holo)} % de chances d'être brillante, quelle que soit sa rareté. Une brillante n'est jamais recyclée, et elle peut s'échanger à part.</p>
     <h2>Les défis d'album</h2><p>Compléter un album d'au moins ${R.albumMin} personnages rapporte des éclats, une seule fois, et un badge dans ta vitrine. Plus l'album est grand, plus la récompense est grosse. Le badge reste même si tu échanges une carte ensuite.</p>
-    <h2>Les boosters</h2><p>Un booster gratuit revient toutes les ${R.rechargeMs / 3600000} heures, jusqu'à ${R.maxCharges} en réserve. Le booster du jour change de thème chaque jour, le même pour tout le monde : un studio, un genre, une saison ou une décennie.</p>
-    <h2>Les éclats</h2><p>Ils se gagnent seulement en jouant, en recyclant des doublons. Il n'y a rien à acheter avec de l'argent.</p>
+    <h2>Les boosters</h2><p>Un booster gratuit revient ${R.rechargeMs === 3600000 ? 'toutes les heures' : `toutes les ${R.rechargeMs / 3600000} heures`}, jusqu'à ${R.maxCharges} en réserve. À chaque nouvelle version d'AniDeck, un booster Mise à jour est offert : ${R.updateSize} cartes au lieu de ${R.packSize}, dont une ${esc(tierName(R.updateMinTier))} ou mieux garantie (${R.updateMax} gardés au plus). Le booster du jour change de thème chaque jour, le même pour tout le monde : un studio, un genre, une saison ou une décennie.</p>
+    <h2>L'Anidle</h2><p>Chaque jour, un personnage mystère, le même pour tout le monde, choisi parmi les cartes ${esc(tierName(3))} à ${esc(tierName(5))}. Tu as ${S.anidle.tries} essais et un nouvel indice après chaque mauvaise réponse : rareté et rôle, genres, studio et année, initiales, animé, puis l'image floutée. Plus tu trouves tôt, plus tu gagnes d'éclats. Trouver plusieurs jours d'affilée ajoute un bonus de série : +10 éclats par jour, 60 au plus. Une journée manquée ou perdue remet la série à zéro.</p>
+    <h2>La carte du mois</h2><p>Chaque mois, une carte ${esc(tierName(4))} ou ${esc(tierName(5))}, la même pour tout le monde. Elle peut tomber dans n'importe quel booster sauf ceux d'un album (${num(R.monthOdds)} % de chance par booster), et pendant son mois ses doublons valent ${R.monthRecycle} fois plus d'éclats. La quête du mois (${S.month ? S.month.quest.steps.map(q => esc(q.name.toLowerCase())).join(' et ') : ''}) la garantit et donne en plus son édition spéciale, qui ne s'échange pas : un cadre doré daté du mois, à montrer dans ta vitrine.</p>
+    <h2>Les missions de la semaine</h2><p>Chaque lundi, de nouvelles missions : ${S.missions.map(m => esc(m.name.toLowerCase())).join(', ')}. Chacune réussie donne un booster bonus (une carte ${esc(tierName(R.dailyMinTier))} ou mieux garantie).</p>
+    <h2>Les albums thématiques</h2><p>Des albums qui traversent les séries : les méchants, les sœurs, les pilotes de mecha, les magical girls… Leurs cartes viennent des boosters habituels. Les compléter rapporte des éclats et un badge, comme un album de série.</p>
+    <h2>AniWatch</h2><p>Si AniWatch est installé sur le même PC, chaque animé que tu y finis te donne un booster de son album, une seule fois. Les animés déjà finis avant ne comptent pas.</p>
+    <h2>Les éclats</h2><p>Ils se gagnent seulement en jouant : en recyclant des doublons, en complétant des albums et avec l'Anidle. Il n'y a rien à acheter avec de l'argent.</p>
     <h2>Les personnages</h2><p>Le jeu contient une sélection de plus de 1 000 animés. Pour tous les autres, cherche l'animé dans <a data-go="albums">Albums</a> et ajoute-le. Ses personnages rejoignent alors tes boosters.</p>
     <p class="sub">AniDeck ${esc(S.version)}. Images et fiches : AniList (API publique, usage non commercial). AniDeck n'est lié ni à AniList, ni aux auteurs des œuvres.</p></div>`;
 }
@@ -303,7 +386,8 @@ let drawn = null; // cartes tirées, tant que le sachet n'est pas déchiré
 async function openPack(kind, album) {
   if (busy || drawn) return;
   busy = true;
-  const title = boosterTitle(kind, album), cover = (S.albums.find(a => a.id === +album) || {}).cover; // avant l'ouverture : le genre du jour peut changer à minuit
+  const w = kind === 'watch' && S.watch.find(x => x.media === +album);
+  const title = boosterTitle(kind, album), cover = w ? w.cover : (S.albums.find(a => a.id === +album) || {}).cover; // avant l'ouverture : le genre du jour peut changer à minuit
   const r = await run(api.open(kind, album ? +album : null));
   busy = false;
   if (!r) return;
@@ -311,7 +395,7 @@ async function openPack(kind, album) {
   drawn = r.cards;
   const o = $('#overlay');
   o.className = 'overlay opening';
-  o.innerHTML = `<button class="tear" data-tear aria-label="Déchirer le booster">${boosterHtml(kind, title, cover)}</button><div class="tools"><button class="btn main" data-tear>Déchirer le booster</button></div>`;
+  o.innerHTML = `<button class="tear" data-tear aria-label="Déchirer le booster">${boosterHtml(kind === 'watch' ? 'album' : kind, title, cover)}</button><div class="tools"><button class="btn main" data-tear>Déchirer le booster</button></div>`;
   $('#overlay .btn').focus();
 }
 function tearPack() {
@@ -324,7 +408,7 @@ function tearPack() {
 function showDrawn() {
   const cards = drawn;
   drawn = null;
-  $('#overlay').innerHTML = `<div class="reveal">${cards.map((c, i) => `<div class="flip t${c.tier} ${c.holo ? 'shiny' : ''}" data-flip style="--i:${i}"><div class="back"></div><div class="front">${cardHtml(c, { badge: c.isNew ? '<span class="new">Nouveau</span>' : '' })}</div></div>`).join('')}</div>
+  $('#overlay').innerHTML = `<div class="reveal">${cards.map((c, i) => `<div class="flip t${c.tier} ${c.holo ? 'shiny' : ''}" data-flip style="--i:${i}"><div class="back"></div><div class="front">${cardHtml(c, { badge: c.month ? '<span class="new">Carte du mois</span>' : c.isNew ? '<span class="new">Nouveau</span>' : '' })}</div></div>`).join('')}</div>
     <div class="tools"><button class="btn main" data-flipall>Tout retourner</button></div>`;
 }
 function checkFlipped() {
@@ -339,7 +423,7 @@ async function openSheet(id) {
   const t = S.tiers[c.tier - 1];
   const o = $('#overlay');
   o.className = 'overlay';
-  o.innerHTML = `<div class="sheet" data-sheet="${id}"><div>${cardHtml(c, { count: c.n })}${c.spare > 0 ? `<button class="btn" data-recycle="${id}">Recycler ${plural(c.spare, 'doublon')} (+${num(c.spare * t.value)})</button>` : ''}${slots().includes(id) ? '' : `<button class="btn" data-expose="${id}">Mettre dans ma vitrine</button>`}</div>
+  o.innerHTML = `<div class="sheet" data-sheet="${id}"><div>${cardHtml(c, { count: c.n })}${c.spare > 0 ? `<button class="btn" data-recycle="${id}">Recycler ${plural(c.spare, 'doublon')} (+${num(dupValue(c))})</button>` : ''}${slots().includes(id) ? '' : `<button class="btn" data-expose="${id}">Mettre dans ma vitrine</button>`}</div>
     <div class="info"><button class="close" data-close aria-label="Fermer">✕</button><h1>${esc(c.name)}</h1><p class="sub"><span id="native"></span>${esc([c.albumTitle, ROLE[c.role]].filter(Boolean).join(' · '))}</p><p class="c${c.tier}"><b>${'★'.repeat(c.tier)} ${esc(t.name)}</b>${c.holo ? ` · ✦ ${plural(c.holo, 'exemplaire')} brillant${c.holo > 1 ? 's' : ''}` : ''}</p><div id="sheetBody"><div class="loader"></div></div></div></div>`;
   const r = await api.sheet(id);
   if (!$(`[data-sheet="${id}"]`)) return;
@@ -371,6 +455,9 @@ document.addEventListener('click', async ev => {
   if (d.slot) return pickSlot(+d.slot);
   if (d.put) return putSlot(+d.at, +d.put);
   if (d.copy !== undefined) return copyImage(b);
+  if (d.pickName !== undefined) { $('#ag').value = d.pickName; $('#as').innerHTML = ''; return guessAnidle(d.pickName); }
+  if (d.guess !== undefined) return guessAnidle($('#ag').value);
+  if (d.skip !== undefined) return guessAnidle('');
   if (d.expose) {
     const l = slots(), i = l.indexOf(0);
     if (i < 0) { toast('Ta vitrine est pleine : choisis la carte à remplacer'); closeOverlay(); return go('showcase'); }
@@ -398,7 +485,7 @@ document.addEventListener('click', async ev => {
     toast('Album retiré');
     return go('albums');
   }
-  if (d.albumOpen) return go('albums', { album: +d.albumOpen });
+  if (d.albumOpen) return go('albums', { album: /^t-/.test(d.albumOpen) ? d.albumOpen : +d.albumOpen });
   if (d.recycle !== undefined) {
     const r = await run(api.recycle(d.recycle ? [+d.recycle] : null));
     if (!r) return;
