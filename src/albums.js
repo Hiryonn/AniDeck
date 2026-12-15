@@ -20,4 +20,11 @@ module.exports = [
   { ids: [139274, 155158] }, // The Witch from Mercury
   { ids: [104454, 110178] }, // Isekai Quartet
   { name: 'Black Rock Shooter', ids: [11285, 139303] }, // série de 2012 et Dawn Fall
+  // Saisons que AniList ne relie pas entre elles ici : le film ou la saison du milieu manque dans la liste
+  { ids: [457, 20526, 20595, 20751, 21008] }, // Mushishi
+  { ids: [356, 6922, 10012, 10087, 11741, 14829, 19603, 20467, 20792, 20845, 21379, 97815, 20791, 98035, 21717, 21718, 21719, 103276, 103275, 166617] }, // Fate
+  { ids: [75, 17080] }, // Sōkyū no Fafner
+  { ids: [21613, 135865] }, // Saga of Tanya the Evil
+  { ids: [114535, 162669] }, // To Your Eternity
+  { ids: [527, 19291, 20159, 21356, 21651, 97634, 97635, 112153, 113932, 138699, 145813, 158871] }, // Pokémon
 ];
