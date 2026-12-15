@@ -91,7 +91,8 @@ td input { width: 100%; }
 const DATA = /*DATA*/null;
 const TIERS = DATA.tiers, ROLES = { MAIN: 'Principal', SUPPORTING: 'Secondaire', BACKGROUND: 'Figurant' };
 // tableau des nouveaux ajouts : corrections gardées à part, pour ne pas effacer celles du tableau complet
-const KEY = DATA.part ? 'anideck-raretes-nouveaux' : 'anideck-raretes', H = 92;
+const PRE = DATA.deck === 'jeux' ? 'gamedeck' : 'anideck';
+const KEY = PRE + (DATA.part ? '-raretes-nouveaux' : '-raretes'), H = 92;
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const norm = s => String(s).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
@@ -215,10 +216,10 @@ $('save').onclick = () => {
   const list = Object.entries(edits).map(([id, e]) => { const c = byId.get(+id); return { id: +id, name: c.name, anime: c.album, avant: TIERS[c.tier - 1], ...(e.tier ? { tier: e.tier, apres: TIERS[e.tier - 1] } : {}), ...(e.note ? { note: e.note } : {}) }; });
   if (!list.length) { $('info').textContent = 'Aucune correction à enregistrer : clique sur une rareté pour la changer.'; return; }
   const a = document.createElement('a');
-  a.href = URL.createObjectURL(new Blob([JSON.stringify({ app: 'anideck-raretes', corrections: list }, null, 1)], { type: 'application/json' }));
-  a.download = 'anideck-corrections.json'; a.click();
+  a.href = URL.createObjectURL(new Blob([JSON.stringify({ app: 'anideck-raretes', deck: DATA.deck || 'anime', corrections: list }, null, 1)], { type: 'application/json' }));
+  a.download = PRE + '-corrections.json'; a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 5000);
-  $('info').textContent = `${list.length} correction${list.length > 1 ? 's' : ''} enregistrée${list.length > 1 ? 's' : ''} dans anideck-corrections.json (dossier Téléchargements). Envoie ce fichier dans la discussion.`;
+  $('info').textContent = `${list.length} correction${list.length > 1 ? 's' : ''} enregistrée${list.length > 1 ? 's' : ''} dans ${PRE}-corrections.json (dossier Téléchargements). Envoie ce fichier dans la discussion.`;
 };
 $('load').onclick = () => $('file').click();
 $('file').onchange = async ev => {
@@ -230,7 +231,8 @@ $('file').onchange = async ev => {
     refresh();
   } catch { $('info').textContent = "Ce fichier n'est pas un fichier de corrections d'AniDeck."; }
 };
-if (DATA.part) { document.querySelector('h1').textContent = 'AniDeck : raretés des nouveaux personnages'; $('lack').style.display = 'none'; } // un album en partie affiché : « Sans Mythique » serait faux
+if (DATA.deck === 'jeux') document.title = document.querySelector('h1').textContent = 'GameDeck : raretés des personnages';
+if (DATA.part) { document.querySelector('h1').textContent = (DATA.deck === 'jeux' ? 'GameDeck' : 'AniDeck') + ' : raretés des nouveaux personnages'; $('lack').style.display = 'none'; } // un album en partie affiché : « Sans Mythique » serait faux
 $('tier').insertAdjacentHTML('beforeend', TIERS.map((t, i) => `<option value="${i + 1}">${t}</option>`).join(''));
 refresh();
 </script>

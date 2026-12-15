@@ -180,11 +180,11 @@ const MAX_HEROES = 4, MAX_GOLD = 5, COLOR = 3, INK = 5;
  * sont « Épique », les 5 suivants « Rare », le reste « Commune ». Les figurants : « Commune ».
  * cast : [{ id, role, place }], place = rang dans la distribution d'AniList -> Map id -> 1…5
  */
-function castTiers(cast, fixed = FIXED) {
-  const list = cast.map((c, i) => ({ ...c, i })).sort((a, b) => HEROES.has(b.id) - HEROES.has(a.id) || (ROLE_ORDER[a.role] ?? 2) - (ROLE_ORDER[b.role] ?? 2) || a.place - b.place || a.i - b.i);
+function castTiers(cast, fixed = FIXED, heroes = HEROES, leads = LEADS) {
+  const list = cast.map((c, i) => ({ ...c, i })).sort((a, b) => heroes.has(b.id) - heroes.has(a.id) || (ROLE_ORDER[a.role] ?? 2) - (ROLE_ORDER[b.role] ?? 2) || a.place - b.place || a.i - b.i);
   const mains = list.filter(c => c.role === 'MAIN').length;
-  const listed = list.some(c => HEROES.has(c.id));
-  const hero = c => (listed ? HEROES.has(c.id) : c.role === 'MAIN' && (mains <= MAX_HEROES || c.place === 0));
+  const listed = list.some(c => heroes.has(c.id));
+  const hero = c => (listed ? heroes.has(c.id) : c.role === 'MAIN' && (mains <= MAX_HEROES || c.place === 0));
   const out = new Map();
   let gold = 0, second = 0;
   list.forEach((c, i) => {
@@ -192,7 +192,7 @@ function castTiers(cast, fixed = FIXED) {
     if (i === 0 || hero(c)) t = 5;
     else if (c.role === 'MAIN') t = gold++ < MAX_GOLD ? 4 : 3;
     else if (c.role === 'SUPPORTING') { t = second < COLOR ? 3 : second < COLOR + INK ? 2 : 1; second++; }
-    out.set(c.id, fixed[c.id] || (LEADS.has(c.id) ? Math.max(t, 4) : t));
+    out.set(c.id, fixed[c.id] || (leads.has(c.id) ? Math.max(t, 4) : t));
   });
   return out;
 }
@@ -291,40 +291,53 @@ const DAILY = [
   { id: 'j-nouveaux', name: 'Obtenir 5 nouveaux personnages', stat: 'fresh', goal: 5, gain: 30 },
   { id: 'j-recyclage', name: 'Recycler 10 doublons', stat: 'recycled', goal: 10, gain: 20 },
 ];
+// GameDeck : ses propres quêtes (stat 'anidle' = Gamedle, 'albums' = boosters d'album, 'shiny' = brillantes)
+const GAME_DAILY = [
+  { id: 'g-boosters', name: 'Ouvrir 4 boosters', stat: 'opened', goal: 4, gain: 35 },
+  { id: 'g-gamedle', name: 'Réussir le Gamedle du jour', stat: 'anidle', goal: 1, gain: 20 },
+  { id: 'g-album', name: "Ouvrir un booster d'album", stat: 'albums', goal: 1, gain: 40 },
+  { id: 'g-recyclage', name: 'Recycler 12 doublons', stat: 'recycled', goal: 12, gain: 25 },
+];
+const GAME_MISSIONS = [
+  { id: 'g-boosters', name: 'Ouvrir 20 boosters', stat: 'opened', goal: 20 },
+  { id: 'g-gamedle', name: 'Réussir 4 Gamedle', stat: 'anidle', goal: 4 },
+  { id: 'g-nouveaux', name: 'Obtenir 30 nouveaux personnages', stat: 'fresh', goal: 30 },
+  { id: 'g-brillante', name: 'Obtenir une carte brillante', stat: 'shiny', goal: 1 },
+];
+const STATS = () => ({ opened: 0, anidle: 0, fresh: 0, recycled: 0, albums: 0, shiny: 0 });
 function today(save, now = Date.now()) {
   const key = dayKey(now);
-  if (!save.today || save.today.key !== key) save.today = { key, opened: 0, anidle: 0, fresh: 0, recycled: 0, done: [] };
+  if (!save.today || save.today.key !== key) save.today = { key, ...STATS(), done: [] };
   return save.today;
 }
 /** Quêtes du jour réussies pas encore récompensées : leurs éclats. Renvoie les quêtes récompensées. */
-function completeDaily(save, now = Date.now()) {
+function completeDaily(save, now = Date.now(), list = DAILY) {
   const d = today(save, now);
-  const fresh = DAILY.filter(q => !d.done.includes(q.id) && d[q.stat] >= q.goal);
+  const fresh = list.filter(q => !d.done.includes(q.id) && d[q.stat] >= q.goal);
   for (const q of fresh) { d.done = [...d.done, q.id]; save.shards += q.gain; }
   return fresh;
 }
-const daily = (save, now = Date.now()) => { const d = today(save, now); return DAILY.map(q => ({ ...q, n: Math.min(q.goal, d[q.stat] || 0), done: d.done.includes(q.id) })); };
+const daily = (save, now = Date.now(), list = DAILY) => { const d = today(save, now); return list.map(q => ({ ...q, n: Math.min(q.goal, d[q.stat] || 0), done: d.done.includes(q.id) })); };
 const weekKey = (now = Date.now()) => { const d = new Date(now); d.setHours(12, 0, 0, 0); d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); return dayKey(d.getTime()); };
 function week(save, now = Date.now()) {
   const key = weekKey(now);
-  if (!save.week || save.week.key !== key) save.week = { key, opened: 0, anidle: 0, fresh: 0, recycled: 0, done: [] };
+  if (!save.week || save.week.key !== key) save.week = { key, ...STATS(), done: [] };
   return save.week;
 }
 const track = (save, stat, n = 1, now = Date.now()) => {
   if (!(n > 0)) return;
-  week(save, now)[stat] += n;
-  today(save, now)[stat] += n;
+  for (const o of [week(save, now), today(save, now)]) o[stat] = (o[stat] || 0) + n; // compteur ajouté depuis : part de 0
   const m = month(save, now);
   if (stat in m) m[stat] += n;
 };
 /** Missions réussies pas encore récompensées : un booster bonus chacune. Renvoie les missions récompensées. */
-function completeMissions(save, now = Date.now()) {
+function completeMissions(save, now = Date.now(), list = MISSIONS) {
   const w = week(save, now);
-  const fresh = MISSIONS.filter(m => !w.done.includes(m.id) && w[m.stat] >= m.goal);
+  const fresh = list.filter(m => !w.done.includes(m.id) && w[m.stat] >= m.goal);
   for (const m of fresh) { w.done = [...w.done, m.id]; save.bonusPacks = Math.min(BONUS_MAX, (save.bonusPacks || 0) + 1); }
   return fresh;
 }
-const missions = (save, now = Date.now()) => { const w = week(save, now); return MISSIONS.map(m => ({ ...m, n: Math.min(m.goal, w[m.stat] || 0), done: w.done.includes(m.id) })); };
+const missions = (save, now = Date.now(), list = MISSIONS) => { const w = week(save, now); return list.map(m => ({ ...m, n: Math.min(m.goal, w[m.stat] || 0), done: w.done.includes(m.id) })); };
 
 /* ---------------------------------- Carte du mois ----------------------------------
  * Une carte Légendaire ou Mythique par mois, la même pour tous. Elle peut tomber dans n'importe quel booster ;
@@ -333,17 +346,21 @@ const QUEST = [
   { stat: 'opened', name: 'Ouvrir 40 boosters', goal: 40 },
   { stat: 'anidle', name: 'Réussir 8 Anidle', goal: 8 },
 ];
+const GAME_QUEST = [
+  { stat: 'opened', name: 'Ouvrir 35 boosters', goal: 35 },
+  { stat: 'anidle', name: 'Réussir 10 Gamedle', goal: 10 },
+];
 const monthKey = (now = Date.now()) => dayKey(now).slice(0, 7);
 function month(save, now = Date.now()) {
   const key = monthKey(now);
   if (!save.month || save.month.key !== key) save.month = { key, opened: 0, anidle: 0, done: false };
   return save.month;
 }
-const quest = (save, now = Date.now()) => { const m = month(save, now); return { done: m.done, steps: QUEST.map(q => ({ ...q, n: Math.min(q.goal, m[q.stat] || 0) })) }; };
+const quest = (save, now = Date.now(), list = QUEST) => { const m = month(save, now); return { done: m.done, steps: list.map(q => ({ ...q, n: Math.min(q.goal, m[q.stat] || 0) })) }; };
 /** Quête du mois finie : la carte et son édition spéciale. card : la carte du mois. Renvoie true une seule fois. */
-function completeQuest(save, card, now = Date.now()) {
+function completeQuest(save, card, now = Date.now(), list = QUEST) {
   const m = month(save, now);
-  if (m.done || !card || QUEST.some(q => (m[q.stat] || 0) < q.goal)) return false;
+  if (m.done || !card || list.some(q => (m[q.stat] || 0) < q.goal)) return false;
   m.done = true;
   addCard(save, card, now);
   save.cards[card.id].alt = m.key;
@@ -364,7 +381,7 @@ function newSeason(save, now = Date.now()) {
 const emptySave = () => ({ v: 1, season: SEASON, since: 0, userId: null, cards: {}, shards: 0, charges: null, daily: '', pity: 0, opened: 0, traded: 0, recycled: 0, escrow: {}, done: [], animes: [], month: null, today: null, seenVersion: '', updatePacks: 0, anidle: null, anidleStreak: null, week: null, bonusPacks: 0, watchDone: null, watchPacks: [], watchV: 0, watchDay: null, unlocked: {}, completed: {}, showcase: cleanShowcase(null), updatedAt: 0 });
 const isEmpty = s => !s.opened && !Object.keys(s.cards).length;
 // Aussi appliqué aux cartes venues d'un ami : rien d'autre que des champs connus, au bon type
-const cleanImage = u => (/^https:\/\/s4\.anilist\.co\//.test(u) ? String(u).slice(0, 300) : '');
+const cleanImage = u => (/^https:\/\/(s4\.anilist\.co|(?:upload|thumb)\.wikimedia\.org|static\.wikia\.nocookie\.net)\//.test(u) ? String(u).slice(0, 300) : '');
 const cardInfo = c => ({
   id: Math.trunc(+c.id) || 0, name: String(c.name || '').slice(0, 200), image: cleanImage(c.image),
   album: Math.trunc(+c.album) || null, albumTitle: String(c.albumTitle || '').slice(0, 300), role: String(c.role || '').slice(0, 20),
@@ -513,4 +530,4 @@ function groupAlbums(medias, groups = GROUPS) {
   return new Map(medias.map(m => [m.id, find(m.id)]));
 }
 
-module.exports = { TIERS, RULES, value, dayKey, HEROES, LEADS, castTiers, draw, expectedValue, albumPrice, charges, newer, grantUpdate, MISSIONS, DAILY, today, completeDaily, daily, QUEST, monthKey, month, quest, completeQuest, weekKey, week, track, completeMissions, missions, pickOfDay, albumReward, completeAlbums, has, oneCard, spare, SEASON, current, newSeason, emptySave, isEmpty, cardInfo, cleanCards, addCard, takeCard, recycle, SHOWCASE, cleanShowcase, setShowcase, refreshShowcase, isStale, settle, groupAlbums, CORE };
+module.exports = { GAME_DAILY, GAME_MISSIONS, GAME_QUEST, TIERS, RULES, value, dayKey, HEROES, LEADS, castTiers, draw, expectedValue, albumPrice, charges, newer, grantUpdate, MISSIONS, DAILY, today, completeDaily, daily, QUEST, monthKey, month, quest, completeQuest, weekKey, week, track, completeMissions, missions, pickOfDay, albumReward, completeAlbums, has, oneCard, spare, SEASON, current, newSeason, emptySave, isEmpty, cardInfo, cleanCards, addCard, takeCard, recycle, SHOWCASE, cleanShowcase, setShowcase, refreshShowcase, isStale, settle, groupAlbums, CORE };

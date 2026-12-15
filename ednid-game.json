@@ -14,6 +14,18 @@
     { "id": "dix-albums", "name": "Vidéothèque", "description": "Compléter 10 albums d'au moins 5 personnages.", "tier": "or" },
     { "id": "recycleur", "name": "Table de montage", "description": "Recycler 100 doublons.", "tier": "argent" },
     { "id": "premier-echange", "name": "Entre collectionneurs", "description": "Terminer un échange ou un cadeau avec un ami.", "tier": "bronze" },
-    { "id": "studio-complet", "name": "Studio complet", "description": "Obtenir tous les autres succès.", "tier": "platine" }
+    { "id": "studio-complet", "name": "Studio complet", "description": "Obtenir tous les autres succès d'AniDeck.", "tier": "platine" },
+    { "id": "gd-premier-paquet", "name": "Insert Coin", "description": "GameDeck : ouvrir son premier booster.", "tier": "bronze" },
+    { "id": "gd-cent-paquets", "name": "Farm de boosters", "description": "GameDeck : ouvrir 100 boosters.", "tier": "argent" },
+    { "id": "gd-cinquante-persos", "name": "Équipe de départ", "description": "GameDeck : avoir 50 personnages différents.", "tier": "bronze" },
+    { "id": "gd-deux-cents-persos", "name": "Roster complet", "description": "GameDeck : avoir 200 personnages différents.", "tier": "argent" },
+    { "id": "gd-cinq-cents-persos", "name": "Ludothèque", "description": "GameDeck : avoir 500 personnages différents.", "tier": "or" },
+    { "id": "gd-carte-or", "name": "Boss vaincu", "description": "GameDeck : obtenir une carte Légendaire.", "tier": "bronze" },
+    { "id": "gd-image-cle", "name": "Boss secret", "description": "GameDeck : obtenir une carte Mythique.", "tier": "or" },
+    { "id": "gd-premier-album", "name": "Générique de fin", "description": "GameDeck : compléter un album d'au moins 5 personnages.", "tier": "argent" },
+    { "id": "gd-dix-albums", "name": "100 %", "description": "GameDeck : compléter 10 albums d'au moins 5 personnages.", "tier": "or" },
+    { "id": "gd-recycleur", "name": "Inventaire plein", "description": "GameDeck : recycler 100 doublons.", "tier": "argent" },
+    { "id": "gd-premier-echange", "name": "Coop locale", "description": "GameDeck : terminer un échange ou un cadeau avec un ami.", "tier": "bronze" },
+    { "id": "gd-platine", "name": "Trophée platine", "description": "Obtenir tous les autres succès de GameDeck.", "tier": "platine" }
   ]
 }

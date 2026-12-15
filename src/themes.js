@@ -1,9 +1,10 @@
-// Thème du booster du jour : un studio, une saison, un genre ou une décennie, chacun son tour.
-// La liste vient seulement des animés livrés avec le jeu : tout le monde a le même thème le même jour.
+// Thème du booster du jour : un studio, une saison, un genre, une décennie (ou une plateforme dans GameDeck),
+// chacun son tour. La liste vient seulement des œuvres livrées avec le jeu : tout le monde a le même thème le même jour.
+// info : ressources/themes.json (animés : studios, saison) ou themes-jeux.json (jeux : studios, plateformes).
 'use strict';
 const G = require('./cards');
 const INFO = require('../ressources/themes.json');
-const KINDS = ['studio', 'genre', 'season', 'decade'];
+const KINDS = ['studio', 'genre', 'season', 'decade', 'platform']; // une sorte sans thème est sautée
 const MIN_CHARS = 60, MIN_ANIMES = 3;
 const SEASON = { WINTER: 'Hiver', SPRING: 'Printemps', SUMMER: 'Été', FALL: 'Automne' };
 
@@ -11,7 +12,7 @@ const decade = y => (y ? Math.floor(y / 10) * 10 : null);
 /** Clés de thème d'un animé, par sorte */
 function keysOf(m, info = INFO) {
   const i = info[m.id] || {};
-  return { studio: i.studios || [], genre: (m.genres || []).filter(g => g !== 'Ecchi'), season: i.season ? [i.season] : [], decade: decade(m.year) ? [String(decade(m.year))] : [] };
+  return { studio: i.studios || [], genre: (m.genres || []).filter(g => g !== 'Ecchi'), season: i.season ? [i.season] : [], decade: decade(m.year) ? [String(decade(m.year))] : [], platform: i.platforms || [] };
 }
 function nameOf(kind, key) {
   if (kind === 'season') { const [s, y] = key.split(' '); return `${SEASON[s] || s} ${y}`; }

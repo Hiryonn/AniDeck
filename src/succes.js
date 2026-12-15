@@ -11,10 +11,14 @@ function loadManifest() {
   return { achievements: [] };
 }
 const DEFS = loadManifest().achievements || [];
-const PLATINUM = 'studio-complet';
+// Succès de GameDeck : identifiants « gd-… », dans le même ednid-game.json (le launcher voit une seule appli)
+const PREFIX = 'gd-';
+const PLATINUMS = { anime: 'studio-complet', jeux: 'gd-platine' };
+const PLATINUM = PLATINUMS.anime;
+const defsOf = deck => DEFS.filter(a => (deck === 'jeux') === a.id.startsWith(PREFIX));
 
-/** tierOf : id -> rareté ; albums : [{ owned, total }] */
-function earned(save, tierOf, albums) {
+/** tierOf : id -> rareté ; albums : [{ owned, total }] ; deck : 'anime' ou 'jeux' */
+function earned(save, tierOf, albums, deck = 'anime') {
   const cards = Object.values(save.cards);
   const ok = {
     'premier-paquet': save.opened >= 1,
@@ -29,14 +33,16 @@ function earned(save, tierOf, albums) {
     recycleur: save.recycled >= 100,
     'premier-echange': save.traded >= 1,
   };
-  return DEFS.map(a => a.id).filter(id => ok[id]);
+  const game = deck === 'jeux';
+  return defsOf(deck).map(a => a.id).filter(id => ok[game ? id.slice(PREFIX.length) : id]);
 }
 
-function update(save, tierOf, albums, now = new Date()) {
+function update(save, tierOf, albums, deck = 'anime', now = new Date()) {
   const fresh = [];
   const unlock = id => { if (!save.unlocked[id]) { save.unlocked[id] = now.toISOString(); fresh.push(id); } };
-  earned(save, tierOf, albums).forEach(unlock);
-  if (DEFS.length && DEFS.every(a => a.id === PLATINUM || save.unlocked[a.id])) unlock(PLATINUM);
+  earned(save, tierOf, albums, deck).forEach(unlock);
+  const defs = defsOf(deck), plat = PLATINUMS[deck] || PLATINUM;
+  if (defs.some(a => a.id === plat) && defs.every(a => a.id === plat || save.unlocked[a.id])) unlock(plat);
   return fresh.map(id => DEFS.find(a => a.id === id));
 }
 
@@ -59,4 +65,4 @@ function mirror(dir, unlocked) {
   } catch { /* launcher absent */ }
 }
 
-module.exports = { DEFS, PLATINUM, earned, update, launcherDir, mirror };
+module.exports = { DEFS, PLATINUM, PLATINUMS, defsOf, earned, update, launcherDir, mirror };
