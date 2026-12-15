@@ -77,11 +77,13 @@ const plainName = t => t.replace(/\s*\([^)]*\)$/, '');
     c.frTitle = c.frTitle || V(x, 'frTitle');
     c.fr = c.fr || V(x, 'frLabel');
   }
-  // Seulement des personnages de jeux vidéo : pas Mickey (Kingdom Hearts) ni Naruto (jeux tirés de l'animé)
+  // Seulement des personnages de jeux vidéo : pas Mickey (Kingdom Hearts) ni Luffy (jeux tirés de One Piece).
+  // Un personnage classé « de jeu vidéo » reste s'il apparaît au moins autant dans des jeux qu'ailleurs.
   for (const [q, c] of chars) {
-    const t = [...c.works.values()];
+    const t = [...c.works.values()].filter(s => s.size);
     c.games = [...c.works].filter(([, s]) => [...s].some(x => GAME.has(x))).map(([w]) => w);
-    if (!typed.has(q) && !(c.games.length && t.every(s => !s.size || [...s].some(x => GAME.has(x))))) chars.delete(q);
+    const other = t.filter(s => ![...s].some(x => GAME.has(x))).length;
+    if (!(typed.has(q) ? c.games.length >= other : c.games.length && !other)) chars.delete(q);
   }
   console.log(`${chars.size} personnages de jeux vidéo`);
 
@@ -103,11 +105,11 @@ const plainName = t => t.replace(/\s*\([^)]*\)$/, '');
   const albums = new Map();
   for (const [q, c] of chars) { const a = albumOf(c); if (!a) continue; if (!albums.has(a)) albums.set(a, []); albums.get(a).push(q); }
   const A = new Map();
-  for (const x of await batch([...albums.keys()], `SELECT ?a ?fr ?en ?enTitle WHERE { VALUES ?a { VALS }
+  for (const x of await batch([...albums.keys()], `SELECT ?a ?fr ?en ?any ?enTitle WHERE { VALUES ?a { VALS }
     OPTIONAL { ?a rdfs:label ?fr FILTER(lang(?fr)='fr') } OPTIONAL { ?a rdfs:label ?en FILTER(lang(?en)='en') }
-    OPTIONAL { ?e schema:about ?a ; schema:isPartOf <https://en.wikipedia.org/> ; schema:name ?enTitle } }`)) {
+    OPTIONAL { ?a rdfs:label ?any } OPTIONAL { ?e schema:about ?a ; schema:isPartOf <https://en.wikipedia.org/> ; schema:name ?enTitle } }`)) {
     const a = A.get(qid(V(x, 'a'))) || A.set(qid(V(x, 'a')), {}).get(qid(V(x, 'a')));
-    for (const k of ['fr', 'en', 'enTitle']) a[k] = a[k] || V(x, k);
+    for (const k of ['fr', 'en', 'any', 'enTitle']) a[k] = a[k] || V(x, k); // any : nom dans une autre langue, faute de mieux
   }
   console.log(`${albums.size} séries. Images et fiches sur Wikipédia…`);
 
@@ -122,7 +124,7 @@ const plainName = t => t.replace(/\s*\([^)]*\)$/, '');
     if (!cast.length) continue;
     const info = A.get(a) || {}, games = [...new Set(cast.flatMap(q => chars.get(q).games))].map(g => W.get(g));
     const mains = Math.min(9, Math.max(2, Math.round(cast.length * 0.12))); // les plus connus : « principaux »
-    const title = info.en || plainName(info.enTitle || '') || info.fr || a;
+    const title = info.en || plainName(info.enTitle || '') || info.fr || info.any || a;
     rows.push({
       id: num(a), title: { romaji: title, english: title }, fr: info.fr && info.fr !== title ? info.fr : '',
       year: games.reduce((y, g) => Math.min(y, g.year || 9999), 9999) % 9999 || null,
