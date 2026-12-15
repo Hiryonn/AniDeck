@@ -49,7 +49,8 @@ async function pages(host, titles, params, n) {
   }
   return out;
 }
-const images = async titles => new Map([...await pages('en.wikipedia.org', titles, { action: 'query', prop: 'pageimages', piprop: 'thumbnail', pithumbsize: '400' }, 50)].map(([t, p]) => [t, (p.thumbnail || {}).source || '']));
+// pilicense any : les images officielles des personnages (non libres) aussi, comme les images AniList dans AniDeck
+const images = async titles => new Map([...await pages('en.wikipedia.org', titles, { action: 'query', prop: 'pageimages', piprop: 'thumbnail', pithumbsize: '400', pilicense: 'any' }, 50)].map(([t, p]) => [t, (p.thumbnail || {}).source || '']));
 const extracts = async (host, titles) => new Map([...await pages(host, titles, { action: 'query', prop: 'extracts', exintro: '1', explaintext: '1', exlimit: '20' }, 20)].map(([t, p]) => [t, p.extract || '']));
 const most = l => { const n = new Map(); for (const x of l) n.set(x, (n.get(x) || 0) + 1); return [...n].sort((a, b) => b[1] - a[1]).map(x => x[0]); };
 const plainName = t => t.replace(/\s*\([^)]*\)$/, '');
