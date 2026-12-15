@@ -90,7 +90,8 @@ td input { width: 100%; }
 'use strict';
 const DATA = /*DATA*/null;
 const TIERS = DATA.tiers, ROLES = { MAIN: 'Principal', SUPPORTING: 'Secondaire', BACKGROUND: 'Figurant' };
-const KEY = 'anideck-raretes', H = 92;
+// tableau des nouveaux ajouts : corrections gardées à part, pour ne pas effacer celles du tableau complet
+const KEY = DATA.part ? 'anideck-raretes-nouveaux' : 'anideck-raretes', H = 92;
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const norm = s => String(s).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
@@ -229,6 +230,7 @@ $('file').onchange = async ev => {
     refresh();
   } catch { $('info').textContent = "Ce fichier n'est pas un fichier de corrections d'AniDeck."; }
 };
+if (DATA.part) { document.querySelector('h1').textContent = 'AniDeck : raretés des nouveaux personnages'; $('lack').style.display = 'none'; } // un album en partie affiché : « Sans Mythique » serait faux
 $('tier').insertAdjacentHTML('beforeend', TIERS.map((t, i) => `<option value="${i + 1}">${t}</option>`).join(''));
 refresh();
 </script>
