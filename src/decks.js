@@ -1,4 +1,5 @@
-// Les deux jeux d'AniDeck : AniDeck (personnages d'animés, AniList) et GameDeck (personnages de jeux vidéo, IGDB).
+// Les deux jeux d'AniDeck : AniDeck (personnages d'animés, AniList) et GameDeck (personnages de jeux vidéo,
+// Wikidata et Wikipédia, puis wikis Fandom).
 // Même interface et mêmes règles ; tout le reste est à part : personnages, albums, raretés, quêtes,
 // sauvegarde, succès, échanges et classement en ligne.
 'use strict';
@@ -30,7 +31,7 @@ const DECKS = {
     groups: () => need('./albums-jeux') || [],
     heroes: new Set(), leads: new Set(),
     daily: G.GAME_DAILY, missions: G.GAME_MISSIONS, quest: G.GAME_QUEST,
-    credit: 'Images et fiches : IGDB.com (API publique de Twitch). GameDeck n\'est lié ni à IGDB, ni aux éditeurs des jeux.',
+    credit: 'Personnages : Wikidata. Images et fiches : Wikipédia (images sous leurs licences respectives, droits aux éditeurs des jeux). GameDeck n\'est lié à aucun éditeur.',
   },
 };
 const IDS = Object.keys(DECKS);

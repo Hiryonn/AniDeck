@@ -1,5 +1,4 @@
 node_modules/
 dist/
 *.log
-igdb.json
 package-lock.json

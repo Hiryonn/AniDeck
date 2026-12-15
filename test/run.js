@@ -363,8 +363,9 @@ test('GameDeck : quêtes à part, compteurs ajoutés sans casser une ancienne sa
   G.track(s, 'shiny');
   assert.deepStrictEqual(G.completeMissions(s, Date.now(), G.GAME_MISSIONS).map(m => m.id), ['g-brillante']);
 });
-test('GameDeck : images IGDB acceptées, autres sites refusés', () => {
-  assert.ok(G.cardInfo({ id: 1, image: 'https://images.igdb.com/igdb/image/upload/t_cover_big/abc.jpg' }).image);
+test('GameDeck : images Wikipédia et Fandom acceptées, autres sites refusés', () => {
+  assert.ok(G.cardInfo({ id: 1, image: 'https://upload.wikimedia.org/wikipedia/en/a/a9/Mario.png' }).image);
+  assert.ok(G.cardInfo({ id: 1, image: 'https://static.wikia.nocookie.net/zelda/images/a/ab/Link.png' }).image);
   assert.strictEqual(G.cardInfo({ id: 1, image: 'https://exemple.com/a.jpg' }).image, '');
 });
 test('GameDeck : albums et raretés avec ses propres données', () => {
@@ -372,7 +373,7 @@ test('GameDeck : albums et raretés avec ses propres données', () => {
   const decks = require('../src/decks');
   const deck = { ...decks.DECKS.jeux, base: () => [], fixed: () => ({ 7: 2 }), groups: () => [{ name: 'Mario', ids: [1, 2] }] };
   const p = P.make(deck);
-  const ch = (id, role) => ({ id, name: 'P' + id, image: 'https://images.igdb.com/x.jpg', role });
+  const ch = (id, role) => ({ id, name: 'P' + id, image: 'https://upload.wikimedia.org/x.jpg', role });
   const all = p.assemble([
     { id: 1, title: { romaji: 'Super Mario Bros.' }, year: 1985, genres: [], relations: [], characters: [ch(5, 'MAIN'), ch(6, 'MAIN'), ch(7, 'MAIN')] },
     { id: 2, title: { romaji: 'Super Mario 64' }, year: 1996, genres: [], relations: [], characters: [ch(5, 'MAIN'), ch(8, 'SUPPORTING')] },

@@ -381,7 +381,7 @@ function newSeason(save, now = Date.now()) {
 const emptySave = () => ({ v: 1, season: SEASON, since: 0, userId: null, cards: {}, shards: 0, charges: null, daily: '', pity: 0, opened: 0, traded: 0, recycled: 0, escrow: {}, done: [], animes: [], month: null, today: null, seenVersion: '', updatePacks: 0, anidle: null, anidleStreak: null, week: null, bonusPacks: 0, watchDone: null, watchPacks: [], watchV: 0, watchDay: null, unlocked: {}, completed: {}, showcase: cleanShowcase(null), updatedAt: 0 });
 const isEmpty = s => !s.opened && !Object.keys(s.cards).length;
 // Aussi appliqué aux cartes venues d'un ami : rien d'autre que des champs connus, au bon type
-const cleanImage = u => (/^https:\/\/(s4\.anilist\.co|images\.igdb\.com)\//.test(u) ? String(u).slice(0, 300) : '');
+const cleanImage = u => (/^https:\/\/(s4\.anilist\.co|upload\.wikimedia\.org|static\.wikia\.nocookie\.net)\//.test(u) ? String(u).slice(0, 300) : '');
 const cardInfo = c => ({
   id: Math.trunc(+c.id) || 0, name: String(c.name || '').slice(0, 200), image: cleanImage(c.image),
   album: Math.trunc(+c.album) || null, albumTitle: String(c.albumTitle || '').slice(0, 300), role: String(c.role || '').slice(0, 20),

@@ -506,20 +506,21 @@ async function sheet(id) {
   return { ...out, series };
 }
 
-// GameDeck : fiche livrée avec le jeu (ressources/fiches-jeux.json, tirée d'IGDB), traduite une fois puis gardée
+// GameDeck : fiche livrée avec le jeu (ressources/fiches-jeux.json, début de l'article Wikipédia) ; celles qui
+// n'existent qu'en anglais sont traduites une fois puis gardées
 let gameFacts = null;
 async function gameSheet(id, series) {
   gameFacts = gameFacts || (() => { try { return require('./ressources/fiches-jeux.json'); } catch { return {}; } })();
   const f = gameFacts[id] || {};
-  let text = f.text || '', translated = !text;
-  if (text) {
+  let text = f.text || '', translated = !text || !!f.fr;
+  if (text && !f.fr) {
     try {
       const r = await translate.toFrench(texts, D.chars + id, text);
       if (r.fr) { text = r.fr; translated = true; }
       if (!r.cached) writeJson('textes.json', texts);
     } catch { /* hors ligne : texte anglais */ }
   }
-  const out = { native: '', text, translated, facts: [['Genre', GENDER[f.gender] || ''], ['Espèce', f.species || ''], ['Autres noms', (f.akas || []).join(', ')]].filter(x => x[1]) };
+  const out = { native: '', text, translated, facts: [['Genre', GENDER[f.gender] || '']].filter(x => x[1]) };
   if (translated) { sheets[id] = out; writeJson(D.file + 'fiches.json', sheets); }
   return { ...out, series };
 }

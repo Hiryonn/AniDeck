@@ -1,135 +1,144 @@
-// Refait les données de GameDeck depuis IGDB (base de jeux vidéo de Twitch) :
-//   ressources/jeux.json         les jeux et leurs personnages (même forme que personnages.json)
-//   ressources/fiches-jeux.json  la fiche de chaque personnage (description anglaise, traduite dans le jeu)
-//   ressources/themes-jeux.json  studios et plateformes de chaque jeu (booster du jour, Gamedle)
+// Refait les données de GameDeck depuis Wikidata et Wikipédia (gratuit, sans clé) :
+//   ressources/jeux.json         une « œuvre » par série de jeux (franchise Wikidata), avec ses personnages
+//   ressources/fiches-jeux.json  la fiche de chaque personnage (début de l'article Wikipédia, en français si possible)
+//   ressources/themes-jeux.json  studios de chaque série (booster du jour, Gamedle)
 //
-//   node tools/jeux.js            les 500 jeux les plus connus (nombre de notes sur IGDB) qui ont des personnages
-//   node tools/jeux.js 800        un autre nombre de jeux
-//   node tools/jeux.js --ajout 1942,1020   garder la liste et ajouter ces jeux (identifiants IGDB)
+//   node tools/jeux.js        environ 15 minutes : Wikipédia limite le nombre de demandes
 //
-// Clé : igdb.json à la racine du dépôt, { "id": "…", "secret": "…" } (application Twitch, voir dev.twitch.tv).
-// Ce fichier reste sur le PC (.gitignore) : la clé n'est ni dans le dépôt ni dans le jeu.
+// Personnages : ceux que Wikidata classe « personnage de jeu vidéo », plus ceux qui n'apparaissent que dans des
+// jeux vidéo, s'ils ont un article sur Wikipédia en anglais (c'est lui qui donne l'image). Rareté : les plus connus
+// (nombre de Wikipédia qui en parlent) d'abord. Les seconds rôles des grandes séries viendront des wikis Fandom.
 'use strict';
 const fs = require('fs');
 const path = require('path');
-const ROOT = path.join(__dirname, '..');
-const OUT = f => path.join(ROOT, 'ressources', f);
-const MAX_CHARS = 40; // personnages gardés par jeu, les plus importants d'abord
-const MIN_CHARS = 3; // un jeu avec moins de personnages illustrés n'a pas d'album
-
-const GENRE = {
-  'Role-playing (RPG)': 'RPG', Shooter: 'Tir', Platform: 'Plateforme', Adventure: 'Aventure', Fighting: 'Combat', Puzzle: 'Réflexion',
-  Racing: 'Course', 'Real Time Strategy (RTS)': 'Stratégie', Simulator: 'Simulation', Sport: 'Sport', Strategy: 'Stratégie',
-  'Turn-based strategy (TBS)': 'Stratégie', Tactical: 'Tactique', "Hack and slash/Beat 'em up": 'Beat them all', 'Quiz/Trivia': 'Quiz',
-  Pinball: 'Flipper', Arcade: 'Arcade', 'Visual Novel': 'Visual novel', Indie: 'Indépendant', 'Card & Board Game': 'Cartes et plateau',
-  MOBA: 'MOBA', 'Point-and-click': 'Point & click', Music: 'Musique',
-};
-// Plateformes regroupées par famille : un thème « PlayStation » plutôt que PS1, PS2…
-function family(p) {
-  const n = `${p.name || ''} ${p.abbreviation || ''}`;
-  if (/PlayStation|PS[0-9P]|PSV/i.test(n)) return 'PlayStation';
-  if (/Xbox|XONE|XSX/i.test(n)) return 'Xbox';
-  if (/Nintendo|Switch|Wii|Game ?Boy|GBA|NES|SNES|N64|GameCube|3DS|NDS|Virtual Boy/i.test(n)) return 'Nintendo';
-  if (/^PC|Windows|Mac|Linux|DOS/i.test(n)) return 'PC';
-  if (/Android|iOS/i.test(n)) return 'Mobile';
-  if (/Sega|Genesis|Mega Drive|Dreamcast|Saturn/i.test(n)) return 'Sega';
-  return null;
-}
+const OUT = f => path.join(__dirname, '..', 'ressources', f);
+const UA = 'GameDeckBuilder/1.0 (personal card game data build; low volume)';
+// Types d'œuvres qui comptent comme jeux vidéo : jeu, série de jeux, discipline e-sport, extension,
+// compilation, versions Pokémon jumelles, reboot
+const GAME = new Set(['Q7889', 'Q7058673', 'Q112144412', 'Q209163', 'Q16070115', 'Q116774927', 'Q111223304']);
 
 const sleep = ms => new Promise(r => setTimeout(r, ms));
-let token = null, key = null;
-async function auth() {
-  try { key = JSON.parse(fs.readFileSync(path.join(ROOT, 'igdb.json'), 'utf8')); } catch { throw new Error('Clé IGDB absente : crée igdb.json à la racine du dépôt, { "id": "…", "secret": "…" }.'); }
-  const r = await fetch(`https://id.twitch.tv/oauth2/token?client_id=${encodeURIComponent(key.id)}&client_secret=${encodeURIComponent(key.secret)}&grant_type=client_credentials`, { method: 'POST' });
-  const j = await r.json();
-  if (!j.access_token) throw new Error('Twitch a refusé la clé : ' + JSON.stringify(j));
-  token = j.access_token;
-}
-// 4 requêtes par seconde au plus
-async function igdb(endpoint, body) {
-  for (let essai = 0; ; essai++) {
-    await sleep(300);
-    const r = await fetch('https://api.igdb.com/v4/' + endpoint, { method: 'POST', headers: { 'Client-ID': key.id, Authorization: 'Bearer ' + token, Accept: 'application/json' }, body });
-    if (r.status === 429 && essai < 5) { await sleep(2000); continue; }
-    const text = await r.text();
-    if (!r.ok) throw new Error(`IGDB ${endpoint} : HTTP ${r.status} ${text.slice(0, 300)}`);
-    return JSON.parse(text);
+const qid = u => (u ? u.slice(u.lastIndexOf('/') + 1) : null);
+const num = q => +q.slice(1);
+async function get(url, opts = {}) {
+  for (let k = 1; ; k++) {
+    const r = await fetch(url, { ...opts, headers: { 'User-Agent': UA, Accept: 'application/json', ...(opts.headers || {}) } }).catch(e => ({ ok: false, status: 0, text: async () => e.message }));
+    if (r.ok) { const t = await r.text(); try { return JSON.parse(t); } catch { /* page de limite : on réessaie */ } }
+    if (k >= 8) throw new Error(`${url.slice(0, 80)} : HTTP ${r.status}`);
+    await sleep(20000 * k);
   }
 }
-const chunks = (l, n) => Array.from({ length: Math.ceil(l.length / n) }, (_, i) => l.slice(i * n, i * n + n));
-const image = (id, size = 'cover_big') => (id ? `https://images.igdb.com/igdb/image/upload/t_${size}/${id}.jpg` : '');
-const GAME_FIELDS = 'name,first_release_date,total_rating_count,genres.name,franchise,franchises,collections,involved_companies.company.name,involved_companies.developer,platforms.name,platforms.abbreviation,cover.image_id,alternative_names.name,alternative_names.comment';
-
-/** Les jeux les plus connus : jeux principaux, remakes et remasters, triés par nombre de notes */
-async function popular(n) {
+const sparql = async q => (await get('https://query.wikidata.org/sparql', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded', Accept: 'application/sparql-results+json' }, body: 'query=' + encodeURIComponent(q) })).results.bindings;
+const V = (x, k) => (x[k] ? x[k].value : null);
+async function batch(ids, body, n = 250) {
   const out = [];
-  for (let offset = 0; out.length < n * 3 && offset < 3000; offset += 500) {
-    const page = await igdb('games', `fields ${GAME_FIELDS}; where total_rating_count > 20 & version_parent = null & game_type = (0,8,9); sort total_rating_count desc; limit 500; offset ${offset};`);
-    out.push(...page);
-    if (page.length < 500) break;
+  for (let i = 0; i < ids.length; i += n) { out.push(...await sparql(body.replace('VALS', ids.slice(i, i + n).map(q => 'wd:' + q).join(' ')))); await sleep(1000); }
+  return out;
+}
+const wiki = async (host, params) => get(`https://${host}/w/api.php?` + new URLSearchParams({ ...params, format: 'json', formatversion: '2', redirects: '1' }));
+// titre demandé -> page (titres normalisés et redirections suivis)
+async function pages(host, titles, params, n) {
+  const out = new Map();
+  for (let i = 0; i < titles.length; i += n) {
+    const part = titles.slice(i, i + n);
+    const q = (await wiki(host, { ...params, titles: part.join('|') })).query || {};
+    const to = new Map([...(q.normalized || []), ...(q.redirects || [])].map(x => [x.from, x.to]));
+    const byTitle = new Map((q.pages || []).map(p => [p.title, p]));
+    for (const t of part) { let k = to.get(t) || t; k = to.get(k) || k; out.set(t, byTitle.get(k) || {}); }
+    await sleep(1200);
   }
   return out;
 }
-const byIds = async ids => (await Promise.all(chunks(ids, 500).map(l => igdb('games', `fields ${GAME_FIELDS}; where id = (${l.join(',')}); limit 500;`)))).flat();
-
-/** Personnages illustrés de ces jeux : id du jeu -> [personnage] */
-async function characters(gameIds) {
-  const all = new Map();
-  for (const l of chunks(gameIds, 50)) {
-    for (let offset = 0; ; offset += 500) {
-      const page = await igdb('characters', `fields name,akas,description,games,mug_shot.image_id,character_gender.name,character_species.name,gender,species; where games = (${l.join(',')}) & mug_shot != null; limit 500; offset ${offset};`);
-      for (const c of page) all.set(c.id, c);
-      if (page.length < 500) break;
-    }
-    process.stdout.write('.');
-  }
-  return all;
-}
+const images = async titles => new Map([...await pages('en.wikipedia.org', titles, { action: 'query', prop: 'pageimages', piprop: 'thumbnail', pithumbsize: '400' }, 50)].map(([t, p]) => [t, (p.thumbnail || {}).source || '']));
+const extracts = async (host, titles) => new Map([...await pages(host, titles, { action: 'query', prop: 'extracts', exintro: '1', explaintext: '1', exlimit: '20' }, 20)].map(([t, p]) => [t, p.extract || '']));
+const most = l => { const n = new Map(); for (const x of l) n.set(x, (n.get(x) || 0) + 1); return [...n].sort((a, b) => b[1] - a[1]).map(x => x[0]); };
+const plainName = t => t.replace(/\s*\([^)]*\)$/, '');
 
 (async () => {
-  const args = process.argv.slice(2);
-  const add = args[0] === '--ajout' ? args[1].split(',').map(Number).filter(Boolean) : null;
-  const want = add ? 0 : Math.max(10, parseInt(args[0], 10) || 500);
-  await auth();
-  let games;
-  if (add) {
-    const old = JSON.parse(fs.readFileSync(OUT('jeux.json'), 'utf8')).map(m => m.id);
-    games = await byIds([...new Set([...old, ...add])]);
-  } else games = await popular(want);
-  console.log(`${games.length} jeux candidats, recherche des personnages`);
-  const chars = await characters(games.map(g => g.id));
-  console.log('');
-  const castOf = new Map();
-  for (const c of chars.values()) for (const g of c.games || []) { if (!castOf.has(g)) castOf.set(g, []); castOf.get(g).push(c); }
-  // Les jeux avec assez de personnages, dans l'ordre de popularité, jusqu'au nombre voulu
-  const kept = games.filter(g => (castOf.get(g.id) || []).length >= MIN_CHARS).slice(0, add ? Infinity : want);
-  const keptIds = new Set(kept.map(g => g.id));
-  // Même série (collection) ou même franchise : un seul album
-  const seriesOf = g => [...(g.collections || []), ...(g.franchise ? [g.franchise] : []), ...(g.franchises || []).map(f => 'f' + f)].map(String);
-  const rows = kept.map(g => {
-    const series = new Set(seriesOf(g));
-    const relations = kept.filter(o => o.id !== g.id && seriesOf(o).some(s => series.has(s))).map(o => o.id);
-    // Importance : les personnages présents dans le plus de jeux d'abord, puis les plus anciens sur IGDB
-    const cast = castOf.get(g.id).slice().sort((a, b) => (b.games || []).length - (a.games || []).length || a.id - b.id).slice(0, MAX_CHARS);
-    const fr = ((g.alternative_names || []).find(a => /french|fran[cç]ais/i.test(a.comment || '')) || {}).name || '';
-    return {
-      id: g.id, title: { romaji: g.name, english: g.name }, fr, year: g.first_release_date ? new Date(g.first_release_date * 1000).getUTCFullYear() : null,
-      genres: [...new Set((g.genres || []).map(x => GENRE[x.name] || x.name))], cover: image(g.cover && g.cover.image_id), relations,
-      characters: cast.map((c, i) => ({ id: c.id, name: c.name, image: image(c.mug_shot.image_id), role: i < 3 ? 'MAIN' : 'SUPPORTING' })),
-    };
-  }).sort((a, b) => a.id - b.id);
-  const facts = {}, themes = {};
-  for (const r of rows) for (const c of r.characters) {
-    const x = chars.get(c.id);
-    facts[c.id] = { text: String(x.description || '').slice(0, 1500), gender: (x.character_gender && x.character_gender.name) || ['Male', 'Female', 'Other'][x.gender] || '', species: (x.character_species && x.character_species.name) || '', akas: (x.akas || []).slice(0, 4) };
+  console.log('Personnages sur Wikidata…');
+  const found = new Map(); // qid -> { en, links }
+  for (const q of [
+    `SELECT ?c ?enTitle ?links WHERE { ?c wdt:P31/wdt:P279* wd:Q1569167 . ?en schema:about ?c ; schema:isPartOf <https://en.wikipedia.org/> ; schema:name ?enTitle . ?c wikibase:sitelinks ?links . }`,
+    `SELECT DISTINCT ?c ?enTitle ?links WHERE { ?w wdt:P31 wd:Q7889 . ?c wdt:P1441 ?w . ?c wdt:P31 ?t . ?t wdt:P279* wd:Q95074 . ?en schema:about ?c ; schema:isPartOf <https://en.wikipedia.org/> ; schema:name ?enTitle . ?c wikibase:sitelinks ?links . }`,
+  ]) for (const x of await sparql(q)) found.set(qid(V(x, 'c')), { en: V(x, 'enTitle'), links: +V(x, 'links') });
+  const typed = new Set((await sparql(`SELECT ?c WHERE { ?c wdt:P31/wdt:P279* wd:Q1569167 . ?en schema:about ?c ; schema:isPartOf <https://en.wikipedia.org/> . }`)).map(x => qid(V(x, 'c'))));
+  console.log(`${found.size} candidats`);
+
+  const chars = new Map();
+  for (const x of await batch([...found.keys()], `SELECT ?c ?work ?workType ?franchise ?gender ?frTitle ?frLabel WHERE { VALUES ?c { VALS }
+    OPTIONAL { ?c wdt:P1441 ?work . OPTIONAL { ?work wdt:P31 ?workType } } OPTIONAL { ?c wdt:P8345 ?franchise } OPTIONAL { ?c wdt:P21 ?gender }
+    OPTIONAL { ?fr schema:about ?c ; schema:isPartOf <https://fr.wikipedia.org/> ; schema:name ?frTitle } OPTIONAL { ?c rdfs:label ?frLabel FILTER(lang(?frLabel)='fr') } }`, 300)) {
+    const q = qid(V(x, 'c'));
+    const c = chars.get(q) || chars.set(q, { works: new Map(), fran: new Set(), gender: null, frTitle: null, fr: null }).get(q);
+    if (V(x, 'work')) { const w = qid(V(x, 'work')); if (!c.works.has(w)) c.works.set(w, new Set()); if (V(x, 'workType')) c.works.get(w).add(qid(V(x, 'workType'))); }
+    if (V(x, 'franchise')) c.fran.add(qid(V(x, 'franchise')));
+    c.gender = c.gender || qid(V(x, 'gender'));
+    c.frTitle = c.frTitle || V(x, 'frTitle');
+    c.fr = c.fr || V(x, 'frLabel');
   }
-  for (const g of kept) themes[g.id] = {
-    studios: [...new Set((g.involved_companies || []).filter(i => i.developer && i.company).map(i => i.company.name))].slice(0, 3),
-    platforms: [...new Set((g.platforms || []).map(family).filter(Boolean))],
-  };
-  fs.writeFileSync(OUT('jeux.json'), '[\n' + rows.map(m => JSON.stringify(m)).join(',\n') + '\n]\n'); // un jeu par ligne
+  // Seulement des personnages de jeux vidéo : pas Mickey (Kingdom Hearts) ni Naruto (jeux tirés de l'animé)
+  for (const [q, c] of chars) {
+    const t = [...c.works.values()];
+    c.games = [...c.works].filter(([, s]) => [...s].some(x => GAME.has(x))).map(([w]) => w);
+    if (!typed.has(q) && !(c.games.length && t.every(s => !s.size || [...s].some(x => GAME.has(x))))) chars.delete(q);
+  }
+  console.log(`${chars.size} personnages de jeux vidéo`);
+
+  const works = [...new Set([...chars.values()].flatMap(c => c.games))];
+  const W = new Map(works.map(w => [w, { series: new Set(), fran: new Set(), year: null, genres: [], devs: [] }]));
+  for (const x of await batch(works, `SELECT ?w ?series ?fran ?date ?genre ?dev WHERE { VALUES ?w { VALS }
+    OPTIONAL { ?w wdt:P179 ?series } OPTIONAL { ?w wdt:P8345 ?fran } OPTIONAL { ?w wdt:P577 ?date }
+    OPTIONAL { ?w wdt:P136 ?g . ?g rdfs:label ?genre FILTER(lang(?genre)='fr') } OPTIONAL { ?w wdt:P178 ?d . ?d rdfs:label ?dev FILTER(lang(?dev)='en') } }`)) {
+    const w = W.get(qid(V(x, 'w')));
+    if (V(x, 'series')) w.series.add(qid(V(x, 'series')));
+    if (V(x, 'fran')) w.fran.add(qid(V(x, 'fran')));
+    const y = parseInt(String(V(x, 'date') || '').slice(0, 4), 10);
+    if (y > 1950) w.year = Math.min(w.year || 9999, y);
+    if (V(x, 'genre')) w.genres.push(V(x, 'genre'));
+    if (V(x, 'dev')) w.devs.push(V(x, 'dev'));
+  }
+  // Album : la franchise du personnage, sinon celle de ses jeux, sinon leur série, sinon son premier jeu
+  const albumOf = c => [...c.fran][0] || most(c.games.flatMap(g => [...W.get(g).fran]))[0] || most(c.games.flatMap(g => [...W.get(g).series]))[0] || c.games[0];
+  const albums = new Map();
+  for (const [q, c] of chars) { const a = albumOf(c); if (!a) continue; if (!albums.has(a)) albums.set(a, []); albums.get(a).push(q); }
+  const A = new Map();
+  for (const x of await batch([...albums.keys()], `SELECT ?a ?fr ?en ?enTitle WHERE { VALUES ?a { VALS }
+    OPTIONAL { ?a rdfs:label ?fr FILTER(lang(?fr)='fr') } OPTIONAL { ?a rdfs:label ?en FILTER(lang(?en)='en') }
+    OPTIONAL { ?e schema:about ?a ; schema:isPartOf <https://en.wikipedia.org/> ; schema:name ?enTitle } }`)) {
+    const a = A.get(qid(V(x, 'a'))) || A.set(qid(V(x, 'a')), {}).get(qid(V(x, 'a')));
+    for (const k of ['fr', 'en', 'enTitle']) a[k] = a[k] || V(x, k);
+  }
+  console.log(`${albums.size} séries. Images et fiches sur Wikipédia…`);
+
+  const charImg = await images([...chars.keys()].map(q => found.get(q).en));
+  const albumImg = await images([...A.values()].map(a => a.enTitle).filter(Boolean));
+  const frText = await extracts('fr.wikipedia.org', [...chars.values()].map(c => c.frTitle).filter(Boolean));
+  const enText = await extracts('en.wikipedia.org', [...chars].filter(([, c]) => !c.frTitle || !frText.get(c.frTitle)).map(([q]) => found.get(q).en));
+
+  const rows = [], facts = {}, themes = {};
+  for (const [a, ids] of albums) {
+    const cast = ids.filter(q => charImg.get(found.get(q).en)).sort((x, y) => found.get(y).links - found.get(x).links || num(x) - num(y));
+    if (!cast.length) continue;
+    const info = A.get(a) || {}, games = [...new Set(cast.flatMap(q => chars.get(q).games))].map(g => W.get(g));
+    const mains = Math.min(9, Math.max(2, Math.round(cast.length * 0.12))); // les plus connus : « principaux »
+    const title = info.en || plainName(info.enTitle || '') || info.fr || a;
+    rows.push({
+      id: num(a), title: { romaji: title, english: title }, fr: info.fr && info.fr !== title ? info.fr : '',
+      year: games.reduce((y, g) => Math.min(y, g.year || 9999), 9999) % 9999 || null,
+      genres: most(games.flatMap(g => g.genres)).slice(0, 3).map(g => g[0].toUpperCase() + g.slice(1)),
+      cover: albumImg.get(info.enTitle) || charImg.get(found.get(cast[0]).en), relations: [],
+      characters: cast.map((q, i) => ({ id: num(q), name: chars.get(q).fr || plainName(found.get(q).en), image: charImg.get(found.get(q).en), role: i < mains ? 'MAIN' : 'SUPPORTING' })),
+    });
+    themes[num(a)] = { studios: most(games.flatMap(g => g.devs)).slice(0, 2) };
+    for (const q of cast) {
+      const c = chars.get(q), fr = c.frTitle && frText.get(c.frTitle);
+      facts[num(q)] = { text: String(fr || enText.get(found.get(q).en) || '').slice(0, 1500), fr: !!fr, gender: { Q6581097: 'Male', Q6581072: 'Female' }[c.gender] || '' };
+    }
+  }
+  rows.sort((x, y) => x.id - y.id);
+  fs.writeFileSync(OUT('jeux.json'), '[\n' + rows.map(m => JSON.stringify(m)).join(',\n') + '\n]\n'); // une série par ligne
   fs.writeFileSync(OUT('fiches-jeux.json'), JSON.stringify(facts));
   fs.writeFileSync(OUT('themes-jeux.json'), JSON.stringify(themes, null, 1));
   if (!fs.existsSync(OUT('raretes-jeux.json'))) fs.writeFileSync(OUT('raretes-jeux.json'), '{}\n');
-  console.log(`${rows.length} jeux, ${rows.reduce((n, r) => n + r.characters.length, 0)} cartes (avant doublons), ${keptIds.size < want ? `seulement ${keptIds.size} jeux avec assez de personnages` : 'ok'}`);
+  console.log(`${rows.length} séries, ${rows.reduce((n, r) => n + r.characters.length, 0)} personnages avec image`);
 })().catch(e => { console.error(e.message); process.exitCode = 1; });
