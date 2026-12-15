@@ -165,19 +165,16 @@ const albumRow = a => { const n = a.have; return `<button class="album ${n === a
 function drawAlbums() {
   const rows = S.albums.filter(a => a.size && a.title.toLowerCase().includes(V.aq.trim().toLowerCase()))
     .sort((a, b) => b.have / b.size - a.have / a.size || a.title.localeCompare(b.title, 'fr'));
-  const themes = S.themes.filter(a => a.title.toLowerCase().includes(V.aq.trim().toLowerCase()));
-  $('#list').innerHTML = (themes.length ? `<h2>Albums thématiques</h2><div class="albums themes">${themes.map(albumRow).join('')}</div>${rows.length ? '<h2>Albums par série</h2>' : ''}` : '')
-    + (rows.length ? `<div class="albums">${rows.slice(0, V.max).map(albumRow).join('')}</div>${rows.length > V.max ? `<p class="more"><button class="btn" data-more>Afficher plus d'albums (${num(rows.length - V.max)})</button></p>` : ''}` : themes.length ? '' : '<div class="empty">Aucun de tes albums ne correspond. Clique sur « Chercher dans tous les animés » pour l\'ajouter.</div>');
+  $('#list').innerHTML = (rows.length ? `<div class="albums">${rows.slice(0, V.max).map(albumRow).join('')}</div>${rows.length > V.max ? `<p class="more"><button class="btn" data-more>Afficher plus d'albums (${num(rows.length - V.max)})</button></p>` : ''}` : '<div class="empty">Aucun de tes albums ne correspond. Clique sur « Chercher dans tous les animés » pour l\'ajouter.</div>');
 }
 async function viewAlbum() {
-  const a = S.albums.find(x => x.id === V.album) || S.themes.find(x => x.id === V.album);
+  const a = S.albums.find(x => x.id === V.album);
   if (!a) return go('albums');
-  if (!a.genres) a.genres = []; // album thématique : plusieurs séries
   const r = await run(api.album(a.id));
   if (!r || V.view !== 'albums' || V.album !== a.id) return;
   const list = r.sort(byRarity);
   const n = list.filter(c => owned.has(c.id)).length;
-  $('#view').innerHTML = `<button class="btn" data-go="albums">← Tous les albums</button><div class="album-head">${a.price ? boosterHtml('album', a.title, a.cover) : ''}<div><h1>${esc(a.title)}</h1><p class="sub">${n} / ${a.size} · ${a.desc ? esc(a.desc) : a.genres.map(genre).map(esc).join(', ')}</p>${a.done ? '<p class="c4"><b>Défi réussi : badge gagné pour ta vitrine</b></p>' : a.reward ? `<p>Défi : complète l'album pour gagner <b>${num(a.reward)} éclats</b> et un badge dans ta vitrine.</p>` : ''}
+  $('#view').innerHTML = `<button class="btn" data-go="albums">← Tous les albums</button><div class="album-head">${a.price ? boosterHtml('album', a.title, a.cover) : ''}<div><h1>${esc(a.title)}</h1><p class="sub">${n} / ${a.size} · ${a.genres.map(genre).map(esc).join(', ')}</p>${a.done ? '<p class="c4"><b>Défi réussi : badge gagné pour ta vitrine</b></p>' : a.reward ? `<p>Défi : complète l'album pour gagner <b>${num(a.reward)} éclats</b> et un badge dans ta vitrine.</p>` : ''}
     ${a.price ? `<div class="tools"><button class="btn main" data-open="album" data-album="${a.id}" ${S.save.shards < a.price ? 'disabled' : ''}>Ouvrir un booster de cet album (${num(a.price)} éclats)</button>${a.removable ? `<button class="btn" data-remove="${a.id}">Retirer cet album</button>` : ''}</div>` : a.removable ? `<div class="tools"><button class="btn" data-remove="${a.id}">Retirer cet album</button></div>` : ''}</div></div>
     <div class="grid">${list.map(c => { const o = owned.get(c.id); return cardHtml({ ...c, holo: o && o.holo }, { count: o ? o.n : 0, locked: !o, attr: o ? `data-card="${c.id}"` : 'disabled' }); }).join('')}</div>`;
 }
@@ -367,7 +364,6 @@ function viewRules() {
     <h2>L'Anidle</h2><p>Chaque jour, un personnage mystère, le même pour tout le monde, choisi parmi les cartes ${esc(tierName(3))} à ${esc(tierName(5))}. Tu as ${S.anidle.tries} essais et un nouvel indice après chaque mauvaise réponse : rareté et rôle, genres, studio et année, initiales, animé, puis l'image floutée. Plus tu trouves tôt, plus tu gagnes d'éclats. Trouver plusieurs jours d'affilée ajoute un bonus de série : +10 éclats par jour, 60 au plus. Une journée manquée ou perdue remet la série à zéro.</p>
     <h2>La carte du mois</h2><p>Chaque mois, une carte ${esc(tierName(4))} ou ${esc(tierName(5))}, la même pour tout le monde. Elle peut tomber dans n'importe quel booster sauf ceux d'un album (${num(R.monthOdds)} % de chance par booster), et pendant son mois ses doublons valent ${R.monthRecycle} fois plus d'éclats. La quête du mois (${S.month ? S.month.quest.steps.map(q => esc(q.name.toLowerCase())).join(' et ') : ''}) la garantit et donne en plus son édition spéciale, qui ne s'échange pas : un cadre doré daté du mois, à montrer dans ta vitrine.</p>
     <h2>Les missions de la semaine</h2><p>Chaque lundi, de nouvelles missions : ${S.missions.map(m => esc(m.name.toLowerCase())).join(', ')}. Chacune réussie donne un booster bonus (une carte ${esc(tierName(R.dailyMinTier))} ou mieux garantie).</p>
-    <h2>Les albums thématiques</h2><p>Des albums qui traversent les séries : les méchants, les sœurs, les pilotes de mecha, les magical girls… Leurs cartes viennent des boosters habituels. Les compléter rapporte des éclats et un badge, comme un album de série.</p>
     <h2>AniWatch</h2><p>Si AniWatch est installé sur le même PC, chaque animé que tu y finis te donne un booster de son album, une seule fois. Les animés déjà finis avant ne comptent pas.</p>
     <h2>Les éclats</h2><p>Ils se gagnent seulement en jouant : en recyclant des doublons, en complétant des albums et avec l'Anidle. Il n'y a rien à acheter avec de l'argent.</p>
     <h2>Les personnages</h2><p>Le jeu contient une sélection de plus de 1 000 animés. Pour tous les autres, cherche l'animé dans <a data-go="albums">Albums</a> et ajoute-le. Ses personnages rejoignent alors tes boosters.</p>
@@ -485,7 +481,7 @@ document.addEventListener('click', async ev => {
     toast('Album retiré');
     return go('albums');
   }
-  if (d.albumOpen) return go('albums', { album: /^t-/.test(d.albumOpen) ? d.albumOpen : +d.albumOpen });
+  if (d.albumOpen) return go('albums', { album: +d.albumOpen });
   if (d.recycle !== undefined) {
     const r = await run(api.recycle(d.recycle ? [+d.recycle] : null));
     if (!r) return;

@@ -7,3 +7,7 @@
 
   Laisse ce fichier vide (seulement ce commentaire) pour écrire les nouveautés en une ligne.
 -->
+
+## Albums
+
+- Les **albums thématiques** sont retirés. Les badges déjà gagnés restent dans ta vitrine.
