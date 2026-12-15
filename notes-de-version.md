@@ -8,6 +8,7 @@
   Laisse ce fichier vide (seulement ce commentaire) pour écrire les nouveautés en une ligne.
 -->
 
-## Albums
+## Cartes et albums
 
 - Les **albums thématiques** sont retirés. Les badges déjà gagnés restent dans ta vitrine.
+- Nouvelles couleurs de rareté : contour **bleu** pour les cartes Rare et **violet** pour les Épique.
