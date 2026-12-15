@@ -216,11 +216,20 @@ function drawCards() {
 function viewAlbums() {
   const w = W();
   $('#view').innerHTML = `<h1>Albums</h1><p class="sub">${num(S.albums.length)} albums, un par série.${w.search ? ' Il en manque un ? Écris son nom et ajoute-le : ses personnages arriveront dans tes boosters.' : ''}</p>
-    <div class="tools"><input id="aq" placeholder="Chercher ${esc(w.aWork)}…" value="${esc(V.aq)}">${w.search ? `<button class="btn main" data-find>Chercher dans tous les ${esc(w.works)}</button>` : ''}</div><div id="found"></div><div id="list"></div>`;
-  $('#aq').oninput = e => { V.aq = e.target.value; V.found = null; V.max = 120; drawFound(); drawAlbums(); };
+    <div class="tools"><input id="aq" placeholder="Chercher ${esc(w.aWork)} ou un personnage…" value="${esc(V.aq)}">${w.search ? `<button class="btn main" data-find>Chercher dans tous les ${esc(w.works)}</button>` : ''}</div><div id="found"></div><div id="chars"></div><div id="list"></div>`;
+  $('#aq').oninput = e => { V.aq = e.target.value; V.found = null; V.max = 120; drawFound(); drawChars(); drawAlbums(); };
   $('#aq').onkeydown = e => { if (e.key === 'Enter' && w.search) findAnimes(); };
   drawFound();
+  drawChars();
   drawAlbums();
+}
+// Recherche d'un personnage dans tous les albums : ses cartes, obtenues ou non, avec leur album
+let charsToken = 0;
+async function drawChars() {
+  const tok = ++charsToken, q = V.aq.trim();
+  const r = q.length < 2 ? [] : await run(api.searchChars(q));
+  if (tok !== charsToken || !$('#chars')) return;
+  $('#chars').innerHTML = !r || !r.length ? '' : `<h2>Personnages (${num(r.length)}${r.length >= 60 ? '+' : ''})</h2><div class="grid small">${r.map(c => { const o = owned.get(c.id); return `<div class="char-hit">${cardHtml({ ...c, holo: o && o.holo }, { count: o ? o.n : 0, locked: !o, attr: o ? `data-card="${c.id}"` : 'tabindex="-1"' })}<a data-album-open="${c.album}">${esc(c.albumTitle)}</a></div>`; }).join('')}</div><h2>Albums</h2>`;
 }
 const FORMAT = { TV: 'Série', TV_SHORT: 'Série courte', MOVIE: 'Film', SPECIAL: 'Spécial', OVA: 'OVA', ONA: 'Série web', MUSIC: 'Clip' };
 async function findAnimes() {

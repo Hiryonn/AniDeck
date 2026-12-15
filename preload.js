@@ -17,6 +17,7 @@ contextBridge.exposeInMainWorld('api', {
   open: (kind, albumId) => call('pack:open', kind, albumId || null),
   recycle: ids => call('cards:recycle', ids || null),
   album: id => call('album', id),
+  searchChars: q => call('chars:search', q),
   searchAnimes: q => call('animes:search', q),
   addAnime: id => call('animes:add', id),
   removeAlbum: id => call('animes:remove', id),

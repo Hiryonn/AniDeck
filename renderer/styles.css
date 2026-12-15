@@ -195,3 +195,4 @@ body.switching main { opacity: .4; pointer-events: none; transition: opacity .2s
 .c-cards { position: relative; width: 120px; height: 120px; margin-bottom: 8px; }
 .c-cards i { position: absolute; left: 32px; top: 6px; width: 58px; height: 84px; border-radius: 8px; background: #fff; box-shadow: 0 4px 10px rgba(0, 0, 0, .25); }
 .c-cards i:first-child { transform: rotate(-14deg) translate(-12px, 6px); opacity: .55; } .c-cards i:last-child { transform: rotate(10deg) translate(10px, 4px); }
+.char-hit { display: flex; flex-direction: column; gap: 5px; min-width: 0; } .char-hit a { font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

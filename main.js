@@ -582,6 +582,12 @@ function registerIpc() {
   handle('anidle:guess', anidleGuess);
   handle('anidle:suggest', anidleSuggest);
   handle('album', id => albumChars(+id).map(({ series, ...c }) => c));
+  // Personnages de tous les albums dont le nom contient la recherche (accents et majuscules ignorés)
+  handle('chars:search', q => {
+    const n = anidle.norm(q);
+    if (n.length < 2) return [];
+    return pool.chars.filter(c => anidle.norm(c.name).includes(n)).sort((a, b) => !anidle.norm(a.name).startsWith(n) - !anidle.norm(b.name).startsWith(n) || b.tier - a.tier).slice(0, 60).map(({ series, ...c }) => withAlbum(c));
+  });
   handle('animes:search', searchAnimes);
   handle('animes:add', addAnime);
   handle('animes:remove', removeAlbum);
