@@ -17,4 +17,4 @@
 
 - **Nouveau : GameDeck**, AniDeck pour les **jeux vidéo** ! Au lancement, choisis entre AniDeck et GameDeck, et passe de l'un à l'autre à tout moment avec le bouton en haut à droite.
 - Même interface, en **jaune** : ses propres boosters, albums, quêtes, **Gamedle**, succès, vitrine, échanges et classement. Ta collection AniDeck ne change pas.
-- Au départ, les personnages de **500 jeux** parmi les plus connus.
+- Au départ, **plus de 800 personnages** de jeux vidéo dans **257 séries** (Mario, Zelda, Halo, Final Fantasy, Street Fighter…), avec leur portrait et leur fiche.

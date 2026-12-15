@@ -100,8 +100,10 @@ const plainName = t => t.replace(/\s*\([^)]*\)$/, '');
     if (V(x, 'genre')) w.genres.push(V(x, 'genre'));
     if (V(x, 'dev')) w.devs.push(V(x, 'dev'));
   }
-  // Album : la franchise du personnage, sinon celle de ses jeux, sinon leur série, sinon son premier jeu
-  const albumOf = c => [...c.fran][0] || most(c.games.flatMap(g => [...W.get(g).fran]))[0] || most(c.games.flatMap(g => [...W.get(g).series]))[0] || c.games[0];
+  // Album : la franchise du personnage, sinon le groupe le plus fréquent parmi ses jeux (franchise du jeu,
+  // sinon sa série, sinon le jeu). Kratos : ses God of War l'emportent sur son jeu Mortal Kombat d'invité.
+  const groupOf = g => [...W.get(g).fran][0] || [...W.get(g).series][0] || g;
+  const albumOf = c => [...c.fran][0] || most(c.games.map(groupOf))[0];
   const albums = new Map();
   for (const [q, c] of chars) { const a = albumOf(c); if (!a) continue; if (!albums.has(a)) albums.set(a, []); albums.get(a).push(q); }
   const A = new Map();
@@ -114,6 +116,11 @@ const plainName = t => t.replace(/\s*\([^)]*\)$/, '');
   console.log(`${albums.size} séries. Images et fiches sur Wikipédia…`);
 
   const charImg = await images([...chars.keys()].map(q => found.get(q).en));
+  // Une image partagée (photo de groupe d'une page « Liste des personnages », logo de la série) ne montre
+  // pas le personnage : seuls ceux qui ont leur propre portrait deviennent des cartes.
+  const uses = new Map();
+  for (const q of chars.keys()) { const u = charImg.get(found.get(q).en); if (u) uses.set(u, (uses.get(u) || 0) + 1); }
+  for (const q of chars.keys()) { const u = charImg.get(found.get(q).en); if (u && uses.get(u) > 1) charImg.set(found.get(q).en, ''); }
   const albumImg = await images([...A.values()].map(a => a.enTitle).filter(Boolean));
   const frText = await extracts('fr.wikipedia.org', [...chars.values()].map(c => c.frTitle).filter(Boolean));
   const enText = await extracts('en.wikipedia.org', [...chars].filter(([, c]) => !c.frTitle || !frText.get(c.frTitle)).map(([q]) => found.get(q).en));
