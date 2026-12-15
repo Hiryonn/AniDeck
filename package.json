@@ -1,7 +1,7 @@
 {
   "name": "anideck",
   "productName": "AniDeck",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "Collectionne les personnages de tes animés : boosters gratuits, albums et échanges entre amis.",
   "main": "main.js",
   "author": "Ednid Factory",
