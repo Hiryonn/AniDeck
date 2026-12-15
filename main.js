@@ -466,7 +466,7 @@ function state() {
     month: (() => { const mc = monthCard(); return mc && { card: withAlbum(mc), key: G.monthKey(), quest: G.quest(save, now, D.quest), have: !!save.cards[mc.id], alt: !!(save.cards[mc.id] && save.cards[mc.id].alt) }; })(),
     bonus: save.bonusPacks || 0,
     missions: G.missions(save, now, D.missions),
-    daily: G.daily(save, now, D.daily),
+    dailyQuests: G.daily(save, now, D.daily),
     watch: !anime ? [] : (save.watchPacks || []).map(w => { const a = albumWith(w.media); return a && { media: w.media, title: titleOf(a), cover: a.cover, past: !!w.past }; }).filter(Boolean),
     watchLeft: aniwatch.pastLeft(save, G.dayKey()), watchPerDay: aniwatch.PAST_PER_DAY,
     aniwatch: anime && !!aniwatch.dataDir(app.getPath('appData')),

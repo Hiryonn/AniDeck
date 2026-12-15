@@ -158,7 +158,7 @@ function viewPacks() {
   tick();
 }
 /* ------------------------------------- Quêtes ------------------------------------- */
-const questsLeft = () => S.daily.filter(q => !q.done).length + S.missions.filter(m => !m.done).length + (S.month && !S.month.quest.done ? 1 : 0);
+const questsLeft = () => S.dailyQuests.filter(q => !q.done).length + S.missions.filter(m => !m.done).length + (S.month && !S.month.quest.done ? 1 : 0);
 const questRow = (q, reward) => `<div class="mission ${q.done ? 'full' : ''}"><b>${esc(q.name)}</b><small>${q.done ? `Réussie ✓ · ${reward}` : `${num(q.n)} / ${num(q.goal)} · ${reward}`}</small><span class="bar"><i style="width:${(q.n / q.goal) * 100}%"></i></span></div>`;
 function untilText(ms) {
   const m = Math.max(1, Math.round(ms / 60000)), d = Math.floor(m / 1440), h = Math.floor((m % 1440) / 60);
@@ -170,7 +170,7 @@ function viewQuests() {
   const eom = new Date(now.getFullYear(), now.getMonth() + 1, 1);
   $('#view').innerHTML = `<h1>Quêtes</h1><p class="sub">Elles avancent toutes seules en jouant : boosters, ${esc(W().dle)}, nouvelles cartes et doublons recyclés.</p>
     <h2>Quêtes du jour</h2><p class="sub">Des éclats pour chacune. Nouvelles quêtes dans ${untilText(mid - now)}.</p>
-    <div class="missions">${S.daily.map(q => questRow(q, `+${num(q.gain)} éclats`)).join('')}</div>
+    <div class="missions">${S.dailyQuests.map(q => questRow(q, `+${num(q.gain)} éclats`)).join('')}</div>
     <h2>Quêtes de la semaine</h2><p class="sub">Un booster bonus pour chacune. Nouvelles quêtes lundi, dans ${untilText(mon - now)}.</p>
     <div class="missions">${S.missions.map(m => questRow(m, 'booster bonus')).join('')}</div>
     ${S.month ? `${monthHtml(S.month)}<p class="sub">Fin de la quête du mois dans ${untilText(eom - now)}.</p>` : ''}
@@ -442,7 +442,7 @@ function viewRules() {
     <h2>Les boosters</h2><p>Un booster gratuit revient ${R.rechargeMs === 3600000 ? 'toutes les heures' : `toutes les ${R.rechargeMs / 3600000} heures`}, jusqu'à ${R.maxCharges} en réserve. À chaque nouvelle version d'AniDeck, un booster Mise à jour est offert dans ${esc(w.name)} : ${R.updateSize} cartes au lieu de ${R.packSize}, dont une ${esc(tierName(R.updateMinTier))} ou mieux garantie (${R.updateMax} gardés au plus). Le booster du jour change de thème chaque jour, le même pour tout le monde : ${anime ? 'un studio, un genre, une saison ou une décennie' : 'un studio, un genre, une plateforme ou une décennie'}.</p>
     <h2>Le ${dle}</h2><p>Chaque jour, un personnage mystère, le même pour tout le monde, choisi parmi les cartes ${esc(tierName(3))} à ${esc(tierName(5))}. Tu as ${S.anidle.tries} essais et un nouvel indice après chaque mauvaise réponse : rareté et rôle, genres, studio et année, initiales, ${esc(w.work)}, puis l'image floutée. Plus tu trouves tôt, plus tu gagnes d'éclats. Trouver plusieurs jours d'affilée ajoute un bonus de série : +10 éclats par jour, 60 au plus. Une journée manquée ou perdue remet la série à zéro.</p>
     <h2>La carte du mois</h2><p>Chaque mois, une carte ${esc(tierName(4))} ou ${esc(tierName(5))}, la même pour tout le monde. Elle peut tomber dans n'importe quel booster sauf ceux d'un album (${num(R.monthOdds)} % de chance par booster), et pendant son mois ses doublons valent ${R.monthRecycle} fois plus d'éclats. La quête du mois (${S.month ? S.month.quest.steps.map(q => esc(q.name.toLowerCase())).join(' et ') : ''}) la garantit et donne en plus son édition spéciale, qui ne s'échange pas : un cadre doré daté du mois, à montrer dans ta vitrine.</p>
-    <h2>Les quêtes</h2><p>Dans l'onglet <a data-go="quests">Quêtes</a>. Chaque jour : ${S.daily.map(q => `${esc(q.name.toLowerCase())} (+${num(q.gain)} éclats)`).join(', ')}. Chaque lundi : ${S.missions.map(m => esc(m.name.toLowerCase())).join(', ')}, chacune donne un booster bonus (une carte ${esc(tierName(R.dailyMinTier))} ou mieux garantie). Et chaque mois, la quête de la carte du mois.</p>
+    <h2>Les quêtes</h2><p>Dans l'onglet <a data-go="quests">Quêtes</a>. Chaque jour : ${S.dailyQuests.map(q => `${esc(q.name.toLowerCase())} (+${num(q.gain)} éclats)`).join(', ')}. Chaque lundi : ${S.missions.map(m => esc(m.name.toLowerCase())).join(', ')}, chacune donne un booster bonus (une carte ${esc(tierName(R.dailyMinTier))} ou mieux garantie). Et chaque mois, la quête de la carte du mois.</p>
     ${anime ? `<h2>AniWatch</h2><p>Si AniWatch est installé sur le même PC, chaque animé que tu y finis te donne un booster de ${S.rules.watchSize} cartes de son album, une seule fois. Les animés que tu avais déjà finis vont dans ta réserve AniWatch (un booster par album déjà dans le jeu), à ouvrir ${S.watchPerDay} par jour.</p>` : ''}
     <h2>Les éclats</h2><p>Ils se gagnent seulement en jouant : en recyclant des doublons, en complétant des albums et avec le ${dle}. Il n'y a rien à acheter avec de l'argent.</p>
     <h2>Les personnages</h2><p>${anime ? `Le jeu contient une sélection de plus de 1 000 animés. Pour tous les autres, cherche l'animé dans <a data-go="albums">Albums</a> et ajoute-le. Ses personnages rejoignent alors tes boosters.` : `GameDeck contient ${num(S.works)} jeux parmi les plus connus. D'autres jeux arriveront avec les prochaines versions.`}</p>
