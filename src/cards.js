@@ -24,6 +24,7 @@ const RULES = {
   dailyMinTier: 3, // … et au moins « Épique » dans le booster du jour
   updateSize: 8, // booster « Mise à jour », offert à chaque nouvelle version
   updateMinTier: 3, // … avec une « Épique » ou mieux garantie
+  watchSize: 3, // booster AniWatch : 3 cartes de l'album de l'animé fini
   updateMax: 5, // boosters « Mise à jour » gardés au plus
   monthOdds: 2, // % de chance qu'un booster contienne la carte du mois
   monthRecycle: 2, // ses doublons valent 2 fois plus d'éclats pendant son mois
@@ -360,7 +361,7 @@ function newSeason(save, now = Date.now()) {
   const s = { ...emptySave(), userId: save.userId || null, animes: save.animes || [], unlocked: save.unlocked || {} };
   return isEmpty({ ...emptySave(), ...save }) ? s : { ...s, since: now };
 }
-const emptySave = () => ({ v: 1, season: SEASON, since: 0, userId: null, cards: {}, shards: 0, charges: null, daily: '', pity: 0, opened: 0, traded: 0, recycled: 0, escrow: {}, done: [], animes: [], month: null, today: null, seenVersion: '', updatePacks: 0, anidle: null, anidleStreak: null, week: null, bonusPacks: 0, watchDone: null, watchPacks: [], unlocked: {}, completed: {}, showcase: cleanShowcase(null), updatedAt: 0 });
+const emptySave = () => ({ v: 1, season: SEASON, since: 0, userId: null, cards: {}, shards: 0, charges: null, daily: '', pity: 0, opened: 0, traded: 0, recycled: 0, escrow: {}, done: [], animes: [], month: null, today: null, seenVersion: '', updatePacks: 0, anidle: null, anidleStreak: null, week: null, bonusPacks: 0, watchDone: null, watchPacks: [], watchV: 0, watchDay: null, unlocked: {}, completed: {}, showcase: cleanShowcase(null), updatedAt: 0 });
 const isEmpty = s => !s.opened && !Object.keys(s.cards).length;
 // Aussi appliqué aux cartes venues d'un ami : rien d'autre que des champs connus, au bon type
 const cleanImage = u => (/^https:\/\/s4\.anilist\.co\//.test(u) ? String(u).slice(0, 300) : '');

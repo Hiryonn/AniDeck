@@ -179,11 +179,16 @@ function openPack(kind, albumId) {
     save.bonusPacks--;
     minLast = R.dailyMinTier;
   } else if (kind === 'watch') {
-    const i = (save.watchPacks || []).findIndex(w => w.media === +albumId);
-    const a = i >= 0 && albumWith(save.watchPacks[i].media);
+    // les nouveaux animés finis d'abord ; la réserve (animés finis avant) : 5 par jour
+    const list = save.watchPacks || [];
+    let i = list.findIndex(w => w.media === +albumId && !w.past);
+    if (i < 0) i = list.findIndex(w => w.media === +albumId);
+    const a = i >= 0 && albumWith(list[i].media);
     if (!a) throw new Error("Ce booster AniWatch n'est plus disponible.");
+    if (list[i].past) aniwatch.usePast(save, G.dayKey());
     save.watchPacks = save.watchPacks.filter((_, k) => k !== i);
     chars = albumChars(a.id);
+    size = R.watchSize;
   } else if (kind === 'mix') price = R.mixPrice;
   else if (kind === 'album') {
     chars = albumChars(+albumId);
@@ -227,18 +232,21 @@ async function checkAniwatch() {
   try {
     const list = aniwatch.scan(app.getPath('appData'));
     if (!list) return;
-    const first = !Array.isArray(save.watchDone);
+    const first = save.watchV !== aniwatch.V;
     const fresh = aniwatch.fresh(save, list);
     const got = [];
     for (const a of fresh) {
       let album = a.ids.map(albumWith).find(Boolean);
+      // animés finis avant : seulement ceux qui ont déjà un album (pas des centaines d'ajouts d'un coup),
+      // et pas deux fois le même album s'il a déjà un booster en attente
+      if (a.past && (!album || (save.watchPacks || []).some(w => albumWith(w.media) === album))) { aniwatch.reward(save, a, null, null); continue; }
       if (!album) {
         try { await addAnime(a.media); album = albumWith(a.media); } catch (e) { if (!/personnages|maximum/.test(e.message)) continue; } // hors ligne : on réessaiera
       }
       if (aniwatch.reward(save, a, album ? album.ids[0] : null, album ? titleOf(album) : null)) got.push(titleOf(album));
     }
     if (first || fresh.length) commit();
-    if (got.length) { send('succes', got.map(t => `Fini dans AniWatch : un booster ${t} t'attend`)); send('state', state()); }
+    if (got.length) { send('succes', got.length > 3 ? [`AniWatch : ${got.length} boosters d'animés finis t'attendent`] : got.map(t => `Fini dans AniWatch : un booster ${t} t'attend`)); send('state', state()); }
   } finally { watching = false; }
 }
 
@@ -447,7 +455,8 @@ function state() {
     bonus: save.bonusPacks || 0,
     missions: G.missions(save),
     daily: G.daily(save),
-    watch: (save.watchPacks || []).map(w => { const a = albumWith(w.media); return a && { media: w.media, title: titleOf(a), cover: a.cover }; }).filter(Boolean),
+    watch: (save.watchPacks || []).map(w => { const a = albumWith(w.media); return a && { media: w.media, title: titleOf(a), cover: a.cover, past: !!w.past }; }).filter(Boolean),
+    watchLeft: aniwatch.pastLeft(save, G.dayKey()), watchPerDay: aniwatch.PAST_PER_DAY,
     aniwatch: !!aniwatch.dataDir(app.getPath('appData')),
     anidle: { done: !!(save.anidle && save.anidle.day === G.dayKey() && anidle.over(save.anidle)), best: anidle.REWARDS[0], tries: anidle.MAX_TRIES, streak: anidle.streak(save, G.dayKey()) },
   };
