@@ -168,3 +168,30 @@ dl { display: grid; grid-template-columns: 130px 1fr; gap: 6px 12px; } dt { colo
 .alt-frame { position: absolute; inset: 0; pointer-events: none; border: 6px solid transparent; border-image: linear-gradient(135deg, #fff3c4, #d39a2b 30%, #fff3c4 50%, #b37a14 70%, #fff3c4) 1; animation: altGlow 4s linear infinite alternate; }
 .alt-tag { position: absolute; top: 8px; left: 8px; right: 8px; padding: 3px 6px; border-radius: 4px; background: linear-gradient(90deg, #b37a14, #f5d27a); color: #2a1d05; font-size: 10.5px; font-weight: 700; text-align: center; text-transform: uppercase; letter-spacing: .03em; }
 @keyframes altGlow { to { filter: hue-rotate(-18deg) brightness(1.15); } }
+
+/* AniDeck / GameDeck : GameDeck reprend tout en jaune (accent, boosters, dos et plaque des cartes) */
+body[data-deck="jeux"] { --blue: #f2c230; --on-blue: #241a00; }
+html[data-theme="light"] body[data-deck="jeux"] { --blue: #9a6c00; --on-blue: #fff; }
+body[data-deck="jeux"] .booster { --a: #ffdc5a; --b: #c98500; }
+body[data-deck="jeux"] .k-daily { --a: #ff6b5e; --b: #b0123f; } body[data-deck="jeux"] .k-mix { --a: #4fd3a5; --b: #0f6d5c; } body[data-deck="jeux"] .k-album { --a: #4a4d57; --b: #15161b; }
+body[data-deck="jeux"] .back { background: #c98500 url("dos-jeux.svg") center/cover; }
+body[data-deck="jeux"] .plate { background: linear-gradient(transparent, rgba(36, 26, 0, .93) 45%); }
+body[data-deck="jeux"] .plate::before { content: ''; display: block; width: 26px; height: 3px; margin-bottom: 5px; border-radius: 2px; background: #f2c230; }
+body[data-deck="jeux"] .plate small { color: #ffe9a8; }
+body[data-deck="jeux"] .new, body[data-deck="jeux"] .picked { background: #f2c230; color: #241a00; }
+body[data-deck="jeux"] .v-brand b { color: #f2c230; } body[data-deck="jeux"] .flip:not(.up):hover .back { border-color: #f2c230; }
+.deck-switch { display: flex; align-items: baseline; gap: 6px; padding: 7px 12px; border-radius: 6px; border: 1px solid var(--line); white-space: nowrap; font-size: 15px; }
+.deck-switch small { color: var(--muted); font-size: 12px; } .deck-switch:hover { background: var(--panel2); }
+.deck-switch.to-jeux b { color: #f2c230; } .deck-switch.to-anime b { color: #ef6a5a; }
+body.switching main { opacity: .4; pointer-events: none; transition: opacity .2s; }
+.chooser { position: fixed; inset: 0; z-index: 40; background: var(--bg); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; padding: 30px; text-align: center; }
+.chooser h1 { font-size: 36px; margin-bottom: 18px; }
+.choices { display: flex; gap: 28px; flex-wrap: wrap; justify-content: center; margin-bottom: 14px; }
+.choice { --a: #ff6b5e; --b: #b0123f; width: 300px; padding: 34px 24px 28px; border-radius: 14px; background: linear-gradient(160deg, var(--a), var(--b)); color: #fff; text-align: center; display: flex; flex-direction: column; align-items: center; gap: 8px; box-shadow: 0 14px 30px rgba(0, 0, 0, .35); transition: transform .18s; }
+.choice.k-jeux { --a: #ffdc5a; --b: #c98500; color: #2a1d00; }
+.choice:hover, .choice:focus-visible { transform: translateY(-6px) rotate(-1deg); }
+.choice b { font-size: 34px; font-weight: 400; } .choice b b { font-weight: 800; } .choice small { font-size: 15px; opacity: .9; }
+.choice.last::after { content: 'Dernière partie'; font-size: 12px; padding: 2px 9px; border-radius: 10px; background: rgba(0, 0, 0, .22); margin-top: 4px; }
+.c-cards { position: relative; width: 120px; height: 120px; margin-bottom: 8px; }
+.c-cards i { position: absolute; left: 32px; top: 6px; width: 58px; height: 84px; border-radius: 8px; background: #fff; box-shadow: 0 4px 10px rgba(0, 0, 0, .25); }
+.c-cards i:first-child { transform: rotate(-14deg) translate(-12px, 6px); opacity: .55; } .c-cards i:last-child { transform: rotate(10deg) translate(10px, 4px); }

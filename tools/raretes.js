@@ -3,20 +3,24 @@
 //   node tools/raretes.js <page.html> --depuis <ancien personnages.json>
 //                                                     seulement les personnages absents de cet ancien fichier
 //   node tools/raretes.js --appliquer <fichier.json>  ajoute les corrections à ressources/raretes.json
+// Avec --jeux en plus : GameDeck (ressources/jeux.json, corrections dans ressources/raretes-jeux.json).
 'use strict';
 const fs = require('fs');
 const path = require('path');
 const G = require('../src/cards');
-const pools = require('../src/pool');
-const OUT = path.join(__dirname, '..', 'ressources', 'raretes.json');
+const argv = process.argv.slice(2);
+const JEUX = argv.includes('--jeux');
+const pools = require('../src/pool').make(require('../src/decks').get(JEUX ? 'jeux' : 'anime'));
+const OUT = path.join(__dirname, '..', 'ressources', JEUX ? 'raretes-jeux.json' : 'raretes.json');
 const { albums, chars, medias } = pools.assemble(pools.BASE);
-const [a, b, c] = process.argv.slice(2);
+const [a, b, c] = argv.filter(x => x !== '--jeux');
 
 if (a === '--appliquer') {
   const j = JSON.parse(fs.readFileSync(b, 'utf8').replace(/^﻿/, ''));
   if (j.app !== 'anideck-raretes' || !Array.isArray(j.corrections)) throw new Error('Pas un fichier de corrections');
+  if ((j.deck === 'jeux') !== JEUX) throw new Error(JEUX ? "Ce sont des corrections d'AniDeck : enlève --jeux" : 'Ce sont des corrections de GameDeck : ajoute --jeux');
   const known = new Map(chars.map(c => [c.id, c]));
-  const all = JSON.parse(fs.readFileSync(OUT, 'utf8'));
+  const all = fs.existsSync(OUT) ? JSON.parse(fs.readFileSync(OUT, 'utf8')) : {};
   let n = 0;
   for (const c of j.corrections) {
     const id = Number(c.id), old = known.get(id);
@@ -35,6 +39,7 @@ if (a === '--appliquer') {
   const index = new Map(shown.map((x, i) => [x.id, i]));
   const data = {
     tiers: G.TIERS.map(t => t.name),
+    deck: JEUX ? 'jeux' : 'anime',
     part: !!old,
     albums: shown.map(x => [x.name || name(x), x.title.romaji || '', x.title.english || '']),
     // la série exacte n'est donnée que si elle diffère du nom de l'album

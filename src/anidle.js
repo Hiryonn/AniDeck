@@ -24,17 +24,17 @@ function answerOf(day, chars) {
 }
 
 /** Indices, du plus vague au plus précis. album : { id, title, year, genres } ; le dernier est l'image floutée */
-function clues(c, album, tierName, info = INFO) {
+function clues(c, album, tierName, info = INFO, w = { ofWork: "de l'animé", work: 'animé' }) {
   const a = album || {};
   const studios = ((info[a.id] || {}).studios || []).slice(0, 2);
   const initials = norm(c.name).split(' ').map(w => w[0].toUpperCase() + '.').join(' ');
   const letters = norm(c.name).split(' ').map(w => w.length).join(' + ');
   return [
     { k: 'tier', label: 'Rareté', text: `${tierName(c.tier)}, personnage ${ROLE[c.role] || 'secondaire'}`, tier: c.tier },
-    { k: 'genres', label: "Genres de l'animé", genres: a.genres || [] },
+    { k: 'genres', label: `Genres ${w.ofWork}`, genres: a.genres || [] },
     { k: 'studio', label: 'Studio et année', text: [studios.join(', '), a.year].filter(Boolean).join(' · ') || 'Inconnus' },
     { k: 'initials', label: 'Initiales', text: `${initials} (${letters} lettres)` },
-    { k: 'anime', label: 'Animé', text: a.title || '' },
+    { k: 'anime', label: w.work[0].toUpperCase() + w.work.slice(1), text: a.title || '' },
     { k: 'image', label: 'Image floutée', image: c.image },
   ];
 }
@@ -54,7 +54,7 @@ const over = g => g.won || g.tries.length >= MAX_TRIES;
 /** guess : nom proposé, ou '' pour passer et voir l'indice suivant. Renvoie la partie du jour. */
 function play(save, day, answer, guess) {
   const g = today(save, day);
-  if (over(g)) throw new Error("Tu as déjà joué à l'Anidle aujourd'hui : reviens demain.");
+  if (over(g)) throw new Error("Tu as déjà joué aujourd'hui : reviens demain.");
   const name = String(guess || '').trim().slice(0, 100);
   g.tries = [...g.tries, name];
   if (sameName(name, answer.name)) {

@@ -8,12 +8,12 @@
 </head>
 <body>
   <header class="topbar">
-    <button class="brand" data-go="packs">Ani<b>Deck</b></button>
+    <button class="brand" id="brand" data-go="packs">Ani<b>Deck</b></button>
     <nav>
       <button data-go="packs">Boosters</button>
       <button data-go="cards">Collection</button>
       <button data-go="albums">Albums</button>
-      <button data-go="anidle">Anidle</button>
+      <button data-go="anidle" id="navDle">Anidle</button>
       <button data-go="quests">Quêtes</button>
       <button data-go="showcase">Vitrine</button>
       <button data-go="trades">Échanges</button>
@@ -21,10 +21,12 @@
       <button data-go="rules">Règles</button>
     </nav>
     <span class="grow"></span>
+    <button class="deck-switch" id="deckSwitch" data-deck-switch title="Passer à l'autre collection"></button>
     <span class="shards" title="Éclats : recycle tes doublons pour en gagner"><i></i><b id="shards">0</b> éclats</span>
     <div id="ednidAccount" class="ednid-account hidden"></div>
   </header>
   <main id="view"></main>
+  <div id="chooser" class="chooser hidden" role="dialog" aria-label="Choisir une collection"></div>
   <div id="overlay" class="overlay hidden"></div>
   <div id="toast" class="toast hidden" role="status"></div>
   <script src="ednid-ui.js"></script>

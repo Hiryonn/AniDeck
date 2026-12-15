@@ -85,7 +85,7 @@ test("défi d'album : récompensé une seule fois, badge gardé", () => {
 test('booster du jour : thèmes fournis, variés, les mêmes pour tous', () => {
   const T = require('../src/themes'), P = require('../src/pool');
   const all = P.assemble(P.BASE), list = T.list(P.BASE);
-  for (const k of T.KINDS) assert.ok(list[k].length >= 4, k);
+  for (const k of T.KINDS.filter(k => k !== 'platform')) assert.ok(list[k].length >= 4, k); // plateformes : GameDeck seulement
   const seen = new Set();
   for (let i = 0; i < 60; i++) {
     const t = T.daily(G.dayKey(Date.UTC(2026, 11, 15 + i, 12)), list), l = T.charsOf(t, P.BASE, all.chars);
@@ -341,7 +341,46 @@ test('succès : déclarés et atteignables', () => {
   s.opened = 100; s.recycled = 100; s.traded = 1;
   for (let i = 1; i <= 500; i++) G.addCard(s, { id: i, name: 'x' });
   const full = Array.from({ length: 10 }, () => ({ owned: 5, total: 5 }));
-  assert.strictEqual(succes.update(s, () => 5, full).length, succes.DEFS.length);
+  assert.strictEqual(succes.update(s, () => 5, full).length, succes.defsOf('anime').length);
   assert.strictEqual(succes.update(s, () => 5, full).length, 0);
+  // GameDeck : ses propres succès, sur sa propre collection, avec son platine
+  const g = { ...G.emptySave(), opened: 100, recycled: 100, traded: 1, cards: s.cards };
+  const got = succes.update(g, () => 5, full, 'jeux').map(a => a.id);
+  assert.strictEqual(got.length, succes.defsOf('jeux').length);
+  assert.ok(got.every(id => id.startsWith('gd-')) && got.includes('gd-platine'));
+  assert.strictEqual(succes.defsOf('anime').length + succes.defsOf('jeux').length, succes.DEFS.length);
+});
+test('GameDeck : quêtes à part, compteurs ajoutés sans casser une ancienne sauvegarde', () => {
+  const s = G.emptySave();
+  s.today = { key: G.dayKey(), opened: 0, anidle: 0, fresh: 0, recycled: 0, done: [] }; // sauvegarde d'avant GameDeck
+  G.track(s, 'albums');
+  G.track(s, 'opened', 4);
+  assert.strictEqual(s.today.albums, 1);
+  const done = G.completeDaily(s, Date.now(), G.GAME_DAILY).map(q => q.id);
+  assert.deepStrictEqual(done.sort(), ['g-album', 'g-boosters']);
+  assert.strictEqual(G.completeDaily(s).length, 1); // quête AniDeck « 3 boosters » : comptée à part
+  assert.ok(G.GAME_DAILY.every(q => !G.DAILY.some(a => a.id === q.id)));
+  G.track(s, 'shiny');
+  assert.deepStrictEqual(G.completeMissions(s, Date.now(), G.GAME_MISSIONS).map(m => m.id), ['g-brillante']);
+});
+test('GameDeck : images IGDB acceptées, autres sites refusés', () => {
+  assert.ok(G.cardInfo({ id: 1, image: 'https://images.igdb.com/igdb/image/upload/t_cover_big/abc.jpg' }).image);
+  assert.strictEqual(G.cardInfo({ id: 1, image: 'https://exemple.com/a.jpg' }).image, '');
+});
+test('GameDeck : albums et raretés avec ses propres données', () => {
+  const P = require('../src/pool');
+  const decks = require('../src/decks');
+  const deck = { ...decks.DECKS.jeux, base: () => [], fixed: () => ({ 7: 2 }), groups: () => [{ name: 'Mario', ids: [1, 2] }] };
+  const p = P.make(deck);
+  const ch = (id, role) => ({ id, name: 'P' + id, image: 'https://images.igdb.com/x.jpg', role });
+  const all = p.assemble([
+    { id: 1, title: { romaji: 'Super Mario Bros.' }, year: 1985, genres: [], relations: [], characters: [ch(5, 'MAIN'), ch(6, 'MAIN'), ch(7, 'MAIN')] },
+    { id: 2, title: { romaji: 'Super Mario 64' }, year: 1996, genres: [], relations: [], characters: [ch(5, 'MAIN'), ch(8, 'SUPPORTING')] },
+  ]);
+  assert.strictEqual(all.albums.length, 1);
+  assert.strictEqual(all.albums[0].name, 'Mario');
+  assert.strictEqual(all.chars.find(c => c.id === 7).tier, 2); // correction à la main
+  assert.deepStrictEqual(all.chars.find(c => c.id === 5).series, [1, 2]);
+  assert.rejects(() => p.fetchMedias([1]));
 });
 console.log(`${n} tests OK`);

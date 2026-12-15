@@ -13,6 +13,7 @@ contextBridge.exposeInMainWorld('ednid', {
 
 contextBridge.exposeInMainWorld('api', {
   state: () => call('state'),
+  switchDeck: id => call('deck:switch', id),
   open: (kind, albumId) => call('pack:open', kind, albumId || null),
   recycle: ids => call('cards:recycle', ids || null),
   album: id => call('album', id),
