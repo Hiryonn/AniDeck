@@ -16,12 +16,17 @@ const value = t => (TIERS[t - 1] || TIERS[0]).value;
 
 const RULES = {
   packSize: 5,
-  rechargeMs: 2 * 3600 * 1000, // un booster gratuit toutes les 2 h
-  maxCharges: 6,
+  rechargeMs: 3600 * 1000, // un booster gratuit toutes les heures
+  maxCharges: 10,
   mixPrice: 100, // éclats
   albumPrice: 150, // au moins ; plus cher pour un album plein de cartes rares (voir albumPrice)
   lastMinTier: 2, // la dernière carte est au moins « Rare »
   dailyMinTier: 3, // … et au moins « Épique » dans le booster du jour
+  updateSize: 8, // booster « Mise à jour », offert à chaque nouvelle version
+  updateMinTier: 3, // … avec une « Épique » ou mieux garantie
+  updateMax: 5, // boosters « Mise à jour » gardés au plus
+  monthOdds: 2, // % de chance qu'un booster contienne la carte du mois
+  monthRecycle: 2, // ses doublons valent 2 fois plus d'éclats pendant son mois
   holo: 2, // % de chance qu'une carte tirée soit brillante, quelle que soit sa rareté
   albumMin: 5, // taille minimum d'un album pour ses défis
   pity: 75, // « Mythique » sûre au bout de 75 boosters sans en voir
@@ -246,6 +251,20 @@ function charges(c, now = Date.now()) {
   const n = Math.min(RULES.maxCharges, c.n + gained);
   return { n, at: n >= RULES.maxCharges ? now : c.at + gained * RULES.rechargeMs };
 }
+// Version a plus récente que b ? (« 1.10.0 » > « 1.9.2 »)
+function newer(a, b) {
+  const p = v => String(v || '').split('.').map(n => parseInt(n, 10) || 0);
+  const x = p(a), y = p(b);
+  for (let i = 0; i < Math.max(x.length, y.length); i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0);
+  return false;
+}
+/** Un booster « Mise à jour » par nouvelle version d'AniDeck lancée (et un au premier lancement). Renvoie true s'il est donné. */
+function grantUpdate(save, version) {
+  if (!version || (save.seenVersion && !newer(version, save.seenVersion))) return false;
+  save.seenVersion = String(version);
+  save.updatePacks = Math.min(RULES.updateMax, (Math.trunc(+save.updatePacks) || 0) + 1);
+  return true;
+}
 // Choix du jour dans une liste : le même pour tout le monde
 function pickOfDay(day, list) {
   if (!list.length) return null;
@@ -253,6 +272,60 @@ function pickOfDay(day, list) {
   for (const ch of 'anideck' + day) h = Math.imul(h ^ ch.charCodeAt(0), 16777619) >>> 0;
   h = Math.imul(h ^ (h >>> 15), 2246822507) >>> 0;
   return list.slice().sort()[((h ^ (h >>> 13)) >>> 0) % list.length];
+}
+
+/* ------------------------------ Missions de la semaine ------------------------------
+ * Compteurs remis à zéro chaque lundi ; chaque mission réussie donne un booster bonus. */
+const MISSIONS = [
+  { id: 'boosters', name: 'Ouvrir 15 boosters', stat: 'opened', goal: 15 },
+  { id: 'anidle', name: 'Réussir 5 Anidle', stat: 'anidle', goal: 5 },
+  { id: 'nouveaux', name: 'Obtenir 40 nouveaux personnages', stat: 'fresh', goal: 40 },
+  { id: 'recyclage', name: 'Recycler 30 doublons', stat: 'recycled', goal: 30 },
+];
+const BONUS_MAX = 10; // boosters bonus gardés au plus
+const weekKey = (now = Date.now()) => { const d = new Date(now); d.setHours(12, 0, 0, 0); d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); return dayKey(d.getTime()); };
+function week(save, now = Date.now()) {
+  const key = weekKey(now);
+  if (!save.week || save.week.key !== key) save.week = { key, opened: 0, anidle: 0, fresh: 0, recycled: 0, done: [] };
+  return save.week;
+}
+const track = (save, stat, n = 1, now = Date.now()) => {
+  if (!(n > 0)) return;
+  week(save, now)[stat] += n;
+  const m = month(save, now);
+  if (stat in m) m[stat] += n;
+};
+/** Missions réussies pas encore récompensées : un booster bonus chacune. Renvoie les missions récompensées. */
+function completeMissions(save, now = Date.now()) {
+  const w = week(save, now);
+  const fresh = MISSIONS.filter(m => !w.done.includes(m.id) && w[m.stat] >= m.goal);
+  for (const m of fresh) { w.done = [...w.done, m.id]; save.bonusPacks = Math.min(BONUS_MAX, (save.bonusPacks || 0) + 1); }
+  return fresh;
+}
+const missions = (save, now = Date.now()) => { const w = week(save, now); return MISSIONS.map(m => ({ ...m, n: Math.min(m.goal, w[m.stat] || 0), done: w.done.includes(m.id) })); };
+
+/* ---------------------------------- Carte du mois ----------------------------------
+ * Une carte Légendaire ou Mythique par mois, la même pour tous. Elle peut tomber dans n'importe quel booster ;
+ * la quête du mois la garantit, avec son édition spéciale (alt) à montrer dans la vitrine. */
+const QUEST = [
+  { stat: 'opened', name: 'Ouvrir 40 boosters', goal: 40 },
+  { stat: 'anidle', name: 'Réussir 8 Anidle', goal: 8 },
+];
+const monthKey = (now = Date.now()) => dayKey(now).slice(0, 7);
+function month(save, now = Date.now()) {
+  const key = monthKey(now);
+  if (!save.month || save.month.key !== key) save.month = { key, opened: 0, anidle: 0, done: false };
+  return save.month;
+}
+const quest = (save, now = Date.now()) => { const m = month(save, now); return { done: m.done, steps: QUEST.map(q => ({ ...q, n: Math.min(q.goal, m[q.stat] || 0) })) }; };
+/** Quête du mois finie : la carte et son édition spéciale. card : la carte du mois. Renvoie true une seule fois. */
+function completeQuest(save, card, now = Date.now()) {
+  const m = month(save, now);
+  if (m.done || !card || QUEST.some(q => (m[q.stat] || 0) < q.goal)) return false;
+  m.done = true;
+  addCard(save, card, now);
+  save.cards[card.id].alt = m.key;
+  return true;
 }
 
 /* ---------------------------------- Collection ---------------------------------- */
@@ -266,7 +339,7 @@ function newSeason(save, now = Date.now()) {
   const s = { ...emptySave(), userId: save.userId || null, animes: save.animes || [], unlocked: save.unlocked || {} };
   return isEmpty({ ...emptySave(), ...save }) ? s : { ...s, since: now };
 }
-const emptySave = () => ({ v: 1, season: SEASON, since: 0, userId: null, cards: {}, shards: 0, charges: null, daily: '', pity: 0, opened: 0, traded: 0, recycled: 0, escrow: {}, done: [], animes: [], unlocked: {}, completed: {}, showcase: cleanShowcase(null), updatedAt: 0 });
+const emptySave = () => ({ v: 1, season: SEASON, since: 0, userId: null, cards: {}, shards: 0, charges: null, daily: '', pity: 0, opened: 0, traded: 0, recycled: 0, escrow: {}, done: [], animes: [], month: null, seenVersion: '', updatePacks: 0, anidle: null, anidleStreak: null, week: null, bonusPacks: 0, watchDone: null, watchPacks: [], unlocked: {}, completed: {}, showcase: cleanShowcase(null), updatedAt: 0 });
 const isEmpty = s => !s.opened && !Object.keys(s.cards).length;
 // Aussi appliqué aux cartes venues d'un ami : rien d'autre que des champs connus, au bon type
 const cleanImage = u => (/^https:\/\/s4\.anilist\.co\//.test(u) ? String(u).slice(0, 300) : '');
@@ -274,6 +347,7 @@ const cardInfo = c => ({
   id: Math.trunc(+c.id) || 0, name: String(c.name || '').slice(0, 200), image: cleanImage(c.image),
   album: Math.trunc(+c.album) || null, albumTitle: String(c.albumTitle || '').slice(0, 300), role: String(c.role || '').slice(0, 20),
   tier: Math.min(5, Math.max(1, Math.trunc(+c.tier) || 1)), // sert quand l'animé n'est pas dans la liste du joueur
+  ...(/^\d{4}-\d{2}$/.test(c.alt) ? { alt: c.alt } : {}), // édition spéciale de la carte du mois (ce mois-là)
 });
 const cleanCards = l => (Array.isArray(l) ? l : []).filter(c => c && typeof c === 'object').map(c => {
   const n = Math.max(1, Math.trunc(+c.n) || 1), h = Math.min(n, Math.max(0, Math.trunc(+c.holo) || 0));
@@ -284,7 +358,8 @@ const cleanCards = l => (Array.isArray(l) ? l : []).filter(c => c && typeof c ==
  * Dans un échange ou la vitrine, holo: 1 désigne un exemplaire brillant. */
 const plain = c => c.n - (c.holo || 0);
 const has = (save, c) => { const h = save.cards[c.id]; return !!h && (c.holo ? (h.holo || 0) > 0 : plain(h) > 0); };
-const oneCard = (c, holo) => ({ ...cardInfo(c), ...(holo ? { holo: 1 } : {}) });
+// L'édition spéciale de la carte du mois reste à son propriétaire : elle ne part pas dans un échange
+const oneCard = (c, holo) => { const { alt, ...x } = cardInfo(c); return { ...x, ...(holo ? { holo: 1 } : {}) }; };
 // Doublons à recycler : une brillante n'est jamais recyclée, et elle suffit à garder le personnage
 const spare = c => (c.holo ? plain(c) : c.n - 1);
 
@@ -301,7 +376,7 @@ function cleanShowcase(s) {
 /** ids : une carte par place (0 = vide). Une carte absente de la collection ou en double laisse sa place vide. */
 function setShowcase(save, ids, title, tierOf) {
   const seen = new Set();
-  const cards = ids.slice(0, SHOWCASE).map(id => { const c = save.cards[id]; return c && !seen.has(c.id) && seen.add(c.id) ? { ...oneCard(c, c.holo), tier: tierOf(c.id) } : null; });
+  const cards = ids.slice(0, SHOWCASE).map(id => { const c = save.cards[id]; return c && !seen.has(c.id) && seen.add(c.id) ? { ...oneCard(c, c.holo), ...(c.alt ? { alt: c.alt } : {}), tier: tierOf(c.id) } : null; });
   const all = Object.keys(save.cards);
   const done = Object.values(save.completed || {}).sort((a, b) => b.at - a.at);
   save.showcase = cleanShowcase({ title, cards, owned: all.length, top: all.filter(id => tierOf(+id) === 5).length, holo: all.filter(id => save.cards[id].holo).length, albums: done.length, badges: done });
@@ -311,7 +386,8 @@ const refreshShowcase = (save, tierOf) => { const s = cleanShowcase(save.showcas
 function addCard(save, c, now = Date.now()) {
   const have = save.cards[c.id];
   const holo = ((have && have.holo) || 0) + (c.holo ? 1 : 0);
-  save.cards[c.id] = { ...cardInfo(c), n: (have ? have.n : 0) + 1, ...(holo ? { holo } : {}), first: have ? have.first : now };
+  const { alt, ...info } = cardInfo(c);
+  save.cards[c.id] = { ...info, n: (have ? have.n : 0) + 1, ...(holo ? { holo } : {}), ...(have && have.alt ? { alt: have.alt } : {}), first: have ? have.first : now };
   return !have;
 }
 function takeCard(save, id, holo = false) {
@@ -333,12 +409,12 @@ function completeAlbums(save, albums, now = Date.now()) {
   });
 }
 /** Recycle les doublons (un exemplaire reste toujours). Renvoie les éclats gagnés. */
-function recycle(save, tierOf, ids = null) {
+function recycle(save, tierOf, ids = null, doubleId = 0) {
   let gain = 0;
   for (const c of Object.values(save.cards)) {
     const k = spare(c);
     if ((ids && !ids.includes(c.id)) || k < 1) continue;
-    gain += k * value(tierOf(c.id));
+    gain += k * value(tierOf(c.id)) * (c.id === doubleId ? RULES.monthRecycle : 1);
     save.recycled += k;
     c.n -= k;
   }
@@ -415,4 +491,4 @@ function groupAlbums(medias, groups = GROUPS) {
   return new Map(medias.map(m => [m.id, find(m.id)]));
 }
 
-module.exports = { TIERS, RULES, value, dayKey, HEROES, LEADS, castTiers, draw, expectedValue, albumPrice, charges, pickOfDay, albumReward, completeAlbums, has, oneCard, spare, SEASON, current, newSeason, emptySave, isEmpty, cardInfo, cleanCards, addCard, takeCard, recycle, SHOWCASE, cleanShowcase, setShowcase, refreshShowcase, isStale, settle, groupAlbums, CORE };
+module.exports = { TIERS, RULES, value, dayKey, HEROES, LEADS, castTiers, draw, expectedValue, albumPrice, charges, newer, grantUpdate, MISSIONS, QUEST, monthKey, month, quest, completeQuest, weekKey, week, track, completeMissions, missions, pickOfDay, albumReward, completeAlbums, has, oneCard, spare, SEASON, current, newSeason, emptySave, isEmpty, cardInfo, cleanCards, addCard, takeCard, recycle, SHOWCASE, cleanShowcase, setShowcase, refreshShowcase, isStale, settle, groupAlbums, CORE };

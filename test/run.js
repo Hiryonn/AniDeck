@@ -131,10 +131,136 @@ test('éclats : aucun booster payant ne rapporte plus que son prix en moyenne', 
 });
 test('boosters gratuits : recharge, plafond, horloge reculée', () => {
   const H = G.RULES.rechargeMs;
-  assert.strictEqual(G.charges(null, 0).n, 6);
+  assert.deepStrictEqual([H, G.RULES.maxCharges], [3600 * 1000, 10]); // un par heure, 10 en réserve
+  assert.strictEqual(G.charges(null, 0).n, 10);
   assert.deepStrictEqual(G.charges({ n: 2, at: 0 }, 2.5 * H), { n: 4, at: 2 * H });
-  assert.strictEqual(G.charges({ n: 2, at: 0 }, 100 * H).n, 6);
+  assert.strictEqual(G.charges({ n: 2, at: 0 }, 100 * H).n, 10);
   assert.deepStrictEqual(G.charges({ n: 1, at: 500 }, 100), { n: 1, at: 100 });
+});
+test('booster « Mise à jour » : 8 cartes différentes, une Épique ou mieux, un par nouvelle version', () => {
+  const R = G.RULES;
+  for (let i = 0; i < 2000; i++) {
+    const p = G.draw(chars, rng, { size: R.updateSize, minLast: R.updateMinTier });
+    assert.strictEqual(new Set(p.map(c => c.id)).size, 8);
+    assert.ok(p.some(c => c.tier >= 3));
+  }
+  const s = G.emptySave();
+  assert.ok(G.grantUpdate(s, '1.1.0')); // premier lancement
+  assert.ok(!G.grantUpdate(s, '1.1.0'));
+  assert.ok(!G.grantUpdate(s, '1.0.9')); // retour à une ancienne version : rien
+  assert.ok(G.grantUpdate(s, '1.1.1'));
+  assert.ok(G.grantUpdate(s, '1.10.0'));
+  assert.ok(!G.grantUpdate(s, '1.9.0'));
+  assert.deepStrictEqual([s.updatePacks, s.seenVersion], [3, '1.10.0']);
+  for (let v = 2; v < 12; v++) G.grantUpdate(s, v + '.0.0');
+  assert.strictEqual(s.updatePacks, R.updateMax);
+});
+test('Anidle : même personnage pour tous, Épique ou mieux, indices un par un, éclats', () => {
+  const A = require('../src/anidle');
+  const pool = chars.map(c => ({ ...c, image: 'https://s4.anilist.co/x.png', role: 'MAIN', name: 'Prénom' + c.id + ' Nom' }));
+  const a = A.answerOf('2026-12-15', pool);
+  assert.ok(a.tier >= 3);
+  assert.strictEqual(A.answerOf('2026-12-15', pool.slice().reverse()).id, a.id);
+  assert.ok(new Set(Array.from({ length: 20 }, (_, i) => A.answerOf('2026-12-' + String(i + 1).padStart(2, '0'), pool).id)).size > 15);
+  const all = A.clues(a, { id: 1, title: 'Cowboy Bebop', year: 1998, genres: ['Action'] }, t => G.TIERS[t - 1].name);
+  assert.strictEqual(all.length, A.MAX_TRIES);
+  assert.strictEqual(all[2].text, 'Sunrise · 1998');
+  // noms : accents, majuscules et ordre ignorés
+  assert.ok(A.sameName('misaka MIKOTO', 'Mikoto Misaka') && A.sameName('Élise', 'elise') && !A.sameName('', '') && !A.sameName('Mikoto', 'Mikoto Misaka'));
+  const s = G.emptySave(), day = '2026-12-15';
+  let v = A.view(s, day, a, all);
+  assert.deepStrictEqual([v.clues.length, v.answer, v.done], [1, null, false]);
+  A.play(s, day, a, 'Personne');
+  A.play(s, day, a, ''); // passer
+  v = A.view(s, day, a, all);
+  assert.deepStrictEqual([v.clues.length, v.done], [3, false]);
+  A.play(s, day, a, a.name.split(' ').reverse().join(' '));
+  v = A.view(s, day, a, all);
+  assert.deepStrictEqual([v.won, v.gain, s.shards, v.answer.id, v.clues.length], [true, A.REWARDS[2], A.REWARDS[2], a.id, A.MAX_TRIES]);
+  assert.throws(() => A.play(s, day, a, a.name), /demain/);
+  // le lendemain : nouvelle partie ; six erreurs : perdu, sans éclats
+  for (let i = 0; i < A.MAX_TRIES; i++) A.play(s, '2026-12-16', a, 'x');
+  v = A.view(s, '2026-12-16', a, all);
+  assert.deepStrictEqual([v.done, v.won, s.shards], [true, false, A.REWARDS[2]]);
+  // propositions : Épique ou mieux seulement
+  assert.ok(A.suggest('prénom1', pool).length > 0 && A.suggest('prénom1', pool).every(n => pool.find(c => c.name === n).tier >= 3));
+  assert.ok(!A.known('Prénom999 Nom', pool) && A.known('nom prenom1', pool));
+});
+test("Anidle : série de jours d'affilée, bonus plafonné, remise à zéro", () => {
+  const A = require('../src/anidle');
+  const a = { id: 1, name: 'Mikoto Misaka', tier: 5 };
+  const s = G.emptySave();
+  const days = ['2026-12-01', '2026-12-02', '2026-12-03'];
+  days.forEach(d => A.play(s, d, a, a.name));
+  assert.deepStrictEqual([A.streak(s, '2026-12-03'), A.streak(s, '2026-12-04'), A.streak(s, '2026-12-05')], [3, 3, 0]);
+  assert.strictEqual(s.shards, 3 * A.REWARDS[0] + 10 + 20);
+  assert.strictEqual(A.streakBonus(50), 60);
+  A.play(s, '2026-12-05', a, a.name); // jour manqué : la série repart de 1, sans bonus
+  assert.deepStrictEqual([s.anidleStreak.n, s.anidle.bonus], [1, 0]);
+  assert.strictEqual(A.streak(s, '2027-01-01'), 0);
+  // passage d'un mois et d'une année
+  const t = G.emptySave();
+  A.play(t, '2026-12-31', a, a.name); A.play(t, '2027-01-01', a, a.name);
+  assert.strictEqual(t.anidleStreak.n, 2);
+});
+test('missions de la semaine : compteurs du lundi, un booster bonus par mission, une seule fois', () => {
+  const s = G.emptySave(), mon = new Date(2026, 11, 14, 9).getTime(), sun = new Date(2026, 11, 20, 22).getTime();
+  assert.strictEqual(G.weekKey(mon), '2026-12-14');
+  assert.strictEqual(G.weekKey(sun), '2026-12-14');
+  G.track(s, 'opened', 14, mon);
+  assert.strictEqual(G.completeMissions(s, mon).length, 0);
+  G.track(s, 'opened', 1, sun); G.track(s, 'anidle', 5, sun);
+  assert.deepStrictEqual(G.completeMissions(s, sun).map(m => m.id), ['boosters', 'anidle']);
+  assert.strictEqual(G.completeMissions(s, sun).length, 0);
+  assert.strictEqual(s.bonusPacks, 2);
+  const next = sun + 3 * 3600 * 1000; // lundi suivant
+  assert.ok(G.missions(s, next).every(m => !m.done && !m.n));
+});
+test('AniWatch : animés finis seulement, ceux déjà finis au départ sans booster', () => {
+  const W = require('../src/aniwatch');
+  const lib = { animes: [
+    { title: 'Fini', anilistId: 1, seasons: [{ episodes: [{ id: 'a' }, { id: 'b' }] }] },
+    { title: 'En cours', anilistId: 2, seasons: [{ episodes: [{ id: 'c' }, { id: 'd' }] }] },
+    { title: 'Sans fiche', anilistId: null, seasons: [{ episodes: [{ id: 'e' }] }] },
+    { title: 'Saisons', anilistId: null, seasons: [{ anilist: { id: 4 }, episodes: [{ id: 'f' }] }] },
+  ] };
+  const prog = { a: { watched: true }, b: { watched: true }, c: { watched: true }, e: { watched: true }, f: { watched: true } };
+  assert.deepStrictEqual(W.finished(lib, prog).map(a => a.media), [1, 4]);
+  const s = G.emptySave();
+  assert.deepStrictEqual(W.fresh(s, W.finished(lib, prog)), []); // premier passage
+  prog.d = { watched: true };
+  const f = W.fresh(s, W.finished(lib, prog));
+  assert.deepStrictEqual(f.map(a => a.media), [2]);
+  assert.ok(W.reward(s, f[0], 2, 'En cours'));
+  assert.deepStrictEqual([W.fresh(s, W.finished(lib, prog)).length, s.watchPacks.length], [0, 1]);
+});
+test('albums thématiques : listes valides, sans doublon, présentes dans le jeu', () => {
+  const C = require('../src/collections');
+  const pools = require('../src/pool');
+  const p = pools.assemble(pools.BASE);
+  const all = C.list(p.chars, new Map(p.albums.map(a => [a.id, a])));
+  for (const t of C.FIXED) {
+    assert.strictEqual(new Set(t.ids).size, t.ids.length, t.title);
+    assert.strictEqual(all.find(x => x.id === t.id).ids.length, t.ids.length, t.title + ' : personnage absent du jeu');
+  }
+  assert.ok(all.every(t => C.isTheme(t.id) && t.ids.length >= 20 && t.cover));
+});
+test('carte du mois : quête qui la garantit une fois, édition spéciale gardée, doublons ×2', () => {
+  const s = G.emptySave(), now = new Date(2026, 11, 15, 12).getTime(), card = { id: 42, name: 'Mikoto', tier: 5 };
+  assert.strictEqual(G.monthKey(now), '2026-12');
+  G.track(s, 'opened', 40, now); G.track(s, 'anidle', 7, now);
+  assert.ok(!G.completeQuest(s, card, now));
+  G.track(s, 'anidle', 1, now);
+  assert.ok(G.completeQuest(s, card, now));
+  assert.ok(!G.completeQuest(s, card, now));
+  assert.deepStrictEqual([s.cards[42].n, s.cards[42].alt], [1, '2026-12']);
+  G.addCard(s, card); G.addCard(s, card); // l'édition spéciale reste
+  assert.strictEqual(s.cards[42].alt, '2026-12');
+  assert.strictEqual(G.oneCard(s.cards[42]).alt, undefined); // pas dans un échange
+  G.setShowcase(s, [42], '', () => 5);
+  assert.strictEqual(s.showcase.cards[0].alt, '2026-12'); // mais visible dans la vitrine
+  assert.strictEqual(G.recycle(s, () => 5, null, 42), 2 * 200 * G.RULES.monthRecycle);
+  assert.ok(G.quest(s, new Date(2027, 0, 2).getTime()).steps.every(q => !q.n)); // nouveau mois
 });
 test('dates : semaine du lundi, genre du jour stable et varié', () => {
   const g = ['A', 'B', 'C', 'D', 'E', 'F'];
