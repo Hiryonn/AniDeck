@@ -283,6 +283,26 @@ const MISSIONS = [
   { id: 'recyclage', name: 'Recycler 30 doublons', stat: 'recycled', goal: 30 },
 ];
 const BONUS_MAX = 10; // boosters bonus gardés au plus
+// Quêtes du jour : remises à zéro à minuit, chacune donne des éclats
+const DAILY = [
+  { id: 'j-boosters', name: 'Ouvrir 3 boosters', stat: 'opened', goal: 3, gain: 30 },
+  { id: 'j-anidle', name: "Réussir l'Anidle du jour", stat: 'anidle', goal: 1, gain: 20 },
+  { id: 'j-nouveaux', name: 'Obtenir 5 nouveaux personnages', stat: 'fresh', goal: 5, gain: 30 },
+  { id: 'j-recyclage', name: 'Recycler 10 doublons', stat: 'recycled', goal: 10, gain: 20 },
+];
+function today(save, now = Date.now()) {
+  const key = dayKey(now);
+  if (!save.today || save.today.key !== key) save.today = { key, opened: 0, anidle: 0, fresh: 0, recycled: 0, done: [] };
+  return save.today;
+}
+/** Quêtes du jour réussies pas encore récompensées : leurs éclats. Renvoie les quêtes récompensées. */
+function completeDaily(save, now = Date.now()) {
+  const d = today(save, now);
+  const fresh = DAILY.filter(q => !d.done.includes(q.id) && d[q.stat] >= q.goal);
+  for (const q of fresh) { d.done = [...d.done, q.id]; save.shards += q.gain; }
+  return fresh;
+}
+const daily = (save, now = Date.now()) => { const d = today(save, now); return DAILY.map(q => ({ ...q, n: Math.min(q.goal, d[q.stat] || 0), done: d.done.includes(q.id) })); };
 const weekKey = (now = Date.now()) => { const d = new Date(now); d.setHours(12, 0, 0, 0); d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); return dayKey(d.getTime()); };
 function week(save, now = Date.now()) {
   const key = weekKey(now);
@@ -292,6 +312,7 @@ function week(save, now = Date.now()) {
 const track = (save, stat, n = 1, now = Date.now()) => {
   if (!(n > 0)) return;
   week(save, now)[stat] += n;
+  today(save, now)[stat] += n;
   const m = month(save, now);
   if (stat in m) m[stat] += n;
 };
@@ -339,7 +360,7 @@ function newSeason(save, now = Date.now()) {
   const s = { ...emptySave(), userId: save.userId || null, animes: save.animes || [], unlocked: save.unlocked || {} };
   return isEmpty({ ...emptySave(), ...save }) ? s : { ...s, since: now };
 }
-const emptySave = () => ({ v: 1, season: SEASON, since: 0, userId: null, cards: {}, shards: 0, charges: null, daily: '', pity: 0, opened: 0, traded: 0, recycled: 0, escrow: {}, done: [], animes: [], month: null, seenVersion: '', updatePacks: 0, anidle: null, anidleStreak: null, week: null, bonusPacks: 0, watchDone: null, watchPacks: [], unlocked: {}, completed: {}, showcase: cleanShowcase(null), updatedAt: 0 });
+const emptySave = () => ({ v: 1, season: SEASON, since: 0, userId: null, cards: {}, shards: 0, charges: null, daily: '', pity: 0, opened: 0, traded: 0, recycled: 0, escrow: {}, done: [], animes: [], month: null, today: null, seenVersion: '', updatePacks: 0, anidle: null, anidleStreak: null, week: null, bonusPacks: 0, watchDone: null, watchPacks: [], unlocked: {}, completed: {}, showcase: cleanShowcase(null), updatedAt: 0 });
 const isEmpty = s => !s.opened && !Object.keys(s.cards).length;
 // Aussi appliqué aux cartes venues d'un ami : rien d'autre que des champs connus, au bon type
 const cleanImage = u => (/^https:\/\/s4\.anilist\.co\//.test(u) ? String(u).slice(0, 300) : '');
@@ -491,4 +512,4 @@ function groupAlbums(medias, groups = GROUPS) {
   return new Map(medias.map(m => [m.id, find(m.id)]));
 }
 
-module.exports = { TIERS, RULES, value, dayKey, HEROES, LEADS, castTiers, draw, expectedValue, albumPrice, charges, newer, grantUpdate, MISSIONS, QUEST, monthKey, month, quest, completeQuest, weekKey, week, track, completeMissions, missions, pickOfDay, albumReward, completeAlbums, has, oneCard, spare, SEASON, current, newSeason, emptySave, isEmpty, cardInfo, cleanCards, addCard, takeCard, recycle, SHOWCASE, cleanShowcase, setShowcase, refreshShowcase, isStale, settle, groupAlbums, CORE };
+module.exports = { TIERS, RULES, value, dayKey, HEROES, LEADS, castTiers, draw, expectedValue, albumPrice, charges, newer, grantUpdate, MISSIONS, DAILY, today, completeDaily, daily, QUEST, monthKey, month, quest, completeQuest, weekKey, week, track, completeMissions, missions, pickOfDay, albumReward, completeAlbums, has, oneCard, spare, SEASON, current, newSeason, emptySave, isEmpty, cardInfo, cleanCards, addCard, takeCard, recycle, SHOWCASE, cleanShowcase, setShowcase, refreshShowcase, isStale, settle, groupAlbums, CORE };

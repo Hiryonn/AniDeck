@@ -1,5 +1,7 @@
 // Tableau des raretés à corriger à la main, et lecture des corrections.
 //   node tools/raretes.js <page.html>                 crée la page-tableau (à ouvrir dans un navigateur)
+//   node tools/raretes.js <page.html> --depuis <ancien personnages.json>
+//                                                     seulement les personnages absents de cet ancien fichier
 //   node tools/raretes.js --appliquer <fichier.json>  ajoute les corrections à ressources/raretes.json
 'use strict';
 const fs = require('fs');
@@ -8,7 +10,7 @@ const G = require('../src/cards');
 const pools = require('../src/pool');
 const OUT = path.join(__dirname, '..', 'ressources', 'raretes.json');
 const { albums, chars, medias } = pools.assemble(pools.BASE);
-const [a, b] = process.argv.slice(2);
+const [a, b, c] = process.argv.slice(2);
 
 if (a === '--appliquer') {
   const j = JSON.parse(fs.readFileSync(b, 'utf8').replace(/^﻿/, ''));
@@ -25,15 +27,21 @@ if (a === '--appliquer') {
   fs.writeFileSync(OUT, JSON.stringify(all, null, 1) + '\n');
   console.log(`${n} raretés corrigées, ${Object.keys(all).length} réglées à la main en tout`);
 } else if (a) {
+  // nouveaux ajouts seulement : les raretés restent celles de l'album entier
+  const old = b === '--depuis' ? new Set(pools.assemble(JSON.parse(fs.readFileSync(c, 'utf8'))).chars.map(x => x.id)) : null;
+  const list = old ? chars.filter(x => !old.has(x.id)) : chars;
+  const used = new Set(list.map(x => x.album)), shown = albums.filter(x => used.has(x.id));
   const name = m => m.fr || m.title.english || m.title.romaji;
-  const index = new Map(albums.map((x, i) => [x.id, i]));
+  const index = new Map(shown.map((x, i) => [x.id, i]));
   const data = {
     tiers: G.TIERS.map(t => t.name),
-    albums: albums.map(x => [x.name || name(x), x.title.romaji || '', x.title.english || '']),
+    part: !!old,
+    albums: shown.map(x => [x.name || name(x), x.title.romaji || '', x.title.english || '']),
     // la série exacte n'est donnée que si elle diffère du nom de l'album
-    chars: chars.map(c => { const al = albums[index.get(c.album)], s = name(medias.get(c.series[0])); return [c.id, c.name, c.image, c.role, index.get(c.album), s === (al.name || name(al)) ? '' : s, c.tier]; }),
+    chars: list.map(c => { const al = shown[index.get(c.album)], s = name(medias.get(c.series[0])); return [c.id, c.name, c.image, c.role, index.get(c.album), s === (al.name || name(al)) ? '' : s, c.tier]; }),
   };
   const json = JSON.stringify(data).replace(/</g, '\\u003c');
   fs.writeFileSync(a, fs.readFileSync(path.join(__dirname, 'raretes.html'), 'utf8').replace('/*DATA*/null', () => json));
-  console.log(`${chars.length} personnages, ${albums.length} albums -> ${a}`);
+  console.log(`${list.length} personnages, ${shown.length} albums -> ${a}`);
+  if (old) for (const x of shown) console.log(`  ${x.name || name(x)} : ${list.filter(k => k.album === x.id).length} sur ${chars.filter(k => k.album === x.id).length}`);
 } else console.log('Indique la page à créer, ou --appliquer <fichier.json>');

@@ -234,17 +234,6 @@ test('AniWatch : animés finis seulement, ceux déjà finis au départ sans boos
   assert.ok(W.reward(s, f[0], 2, 'En cours'));
   assert.deepStrictEqual([W.fresh(s, W.finished(lib, prog)).length, s.watchPacks.length], [0, 1]);
 });
-test('albums thématiques : listes valides, sans doublon, présentes dans le jeu', () => {
-  const C = require('../src/collections');
-  const pools = require('../src/pool');
-  const p = pools.assemble(pools.BASE);
-  const all = C.list(p.chars, new Map(p.albums.map(a => [a.id, a])));
-  for (const t of C.FIXED) {
-    assert.strictEqual(new Set(t.ids).size, t.ids.length, t.title);
-    assert.strictEqual(all.find(x => x.id === t.id).ids.length, t.ids.length, t.title + ' : personnage absent du jeu');
-  }
-  assert.ok(all.every(t => C.isTheme(t.id) && t.ids.length >= 20 && t.cover));
-});
 test('carte du mois : quête qui la garantit une fois, édition spéciale gardée, doublons ×2', () => {
   const s = G.emptySave(), now = new Date(2026, 11, 15, 12).getTime(), card = { id: 42, name: 'Mikoto', tier: 5 };
   assert.strictEqual(G.monthKey(now), '2026-12');
@@ -261,6 +250,18 @@ test('carte du mois : quête qui la garantit une fois, édition spéciale gardé
   assert.strictEqual(s.showcase.cards[0].alt, '2026-12'); // mais visible dans la vitrine
   assert.strictEqual(G.recycle(s, () => 5, null, 42), 2 * 200 * G.RULES.monthRecycle);
   assert.ok(G.quest(s, new Date(2027, 0, 2).getTime()).steps.every(q => !q.n)); // nouveau mois
+});
+test('quêtes du jour : remises à zéro à minuit, éclats une seule fois', () => {
+  const s = G.emptySave(), t = new Date(2026, 11, 15, 10).getTime();
+  G.track(s, 'opened', 3, t); G.track(s, 'recycled', 9, t);
+  assert.deepStrictEqual(G.completeDaily(s, t).map(q => q.id), ['j-boosters']);
+  assert.strictEqual(s.shards, 30);
+  G.track(s, 'recycled', 1, t);
+  assert.deepStrictEqual(G.completeDaily(s, t).map(q => q.id), ['j-recyclage']);
+  assert.strictEqual(G.completeDaily(s, t).length, 0);
+  assert.strictEqual(s.shards, 50);
+  assert.ok(G.daily(s, new Date(2026, 11, 16, 0, 5).getTime()).every(q => !q.n && !q.done)); // lendemain
+  assert.strictEqual(s.week.recycled, 10); // la semaine compte aussi
 });
 test('dates : semaine du lundi, genre du jour stable et varié', () => {
   const g = ['A', 'B', 'C', 'D', 'E', 'F'];

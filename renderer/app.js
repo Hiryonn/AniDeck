@@ -53,7 +53,7 @@ function go(v, extra = {}) { Object.assign(V, { view: v, album: null }, extra); 
 function render() {
   if (drawn || $('.flip:not(.up)')) return; // la page derrière montrerait déjà les cartes du booster
   document.querySelectorAll('nav [data-go]').forEach(b => b.classList.toggle('on', b.dataset.go === V.view));
-  ({ packs: viewPacks, cards: viewCards, albums: V.album ? viewAlbum : viewAlbums, showcase: viewShowcase, trades: viewTrades, ranking: viewRanking, rules: viewRules, anidle: viewAnidle })[V.view]();
+  ({ packs: viewPacks, cards: viewCards, albums: V.album ? viewAlbum : viewAlbums, showcase: viewShowcase, trades: viewTrades, ranking: viewRanking, rules: viewRules, anidle: viewAnidle, quests: viewQuests })[V.view]();
 }
 
 /* Sachets dessinés en CSS et SVG. Celui d'un album montre l'affiche de la série. */
@@ -88,15 +88,32 @@ function viewPacks() {
       ${packHtml('mix', `Tous les personnages.<br>Pour jouer sans attendre.`, `Ouvrir pour ${R.mixPrice} éclats`, S.save.shards < R.mixPrice)}
       ${packHtml('update', `<b>${S.update}</b> booster${S.update > 1 ? 's' : ''} Mise à jour.<br>Offert à chaque nouvelle version d'AniDeck : ${R.updateSize} cartes, dont une ${esc(tierName(R.updateMinTier))} ou mieux garantie.`, S.update ? 'Ouvrir' : 'À la prochaine mise à jour', !S.update)}
     </div>
-    ${S.bonus || S.watch.length ? `<h2>Boosters gagnés</h2><div class="packs">${S.bonus ? packHtml('bonus', `<b>${S.bonus}</b> booster${S.bonus > 1 ? 's' : ''} bonus, gagné${S.bonus > 1 ? 's' : ''} avec les missions de la semaine.<br>Une carte ${esc(tierName(R.dailyMinTier))} ou mieux garantie.`, 'Ouvrir') : ''}
+    ${S.bonus || S.watch.length ? `<h2>Boosters gagnés</h2><div class="packs">${S.bonus ? packHtml('bonus', `<b>${S.bonus}</b> booster${S.bonus > 1 ? 's' : ''} bonus, gagné${S.bonus > 1 ? 's' : ''} avec les quêtes de la semaine.<br>Une carte ${esc(tierName(R.dailyMinTier))} ou mieux garantie.`, 'Ouvrir') : ''}
       ${S.watch.map(w => `<div class="pack"><button class="b-open" data-open="watch" data-album="${w.media}" tabindex="-1" aria-hidden="true">${boosterHtml('album', w.title, w.cover)}</button><p>Fini dans AniWatch : un booster de cet album, offert.</p><button class="btn main" data-open="watch" data-album="${w.media}">Ouvrir</button></div>`).join('')}</div>` : ''}
-    ${S.month ? monthHtml(S.month) : ''}
-    <h2>Missions de la semaine</h2><p class="sub">Chaque mission réussie donne un booster bonus. Nouvelles missions chaque lundi.</p>
-    <div class="missions">${S.missions.map(m => `<div class="mission ${m.done ? 'full' : ''}"><b>${esc(m.name)}</b><small>${m.done ? 'Réussie ✓ · booster bonus gagné' : `${num(m.n)} / ${num(m.goal)}`}</small><span class="bar"><i style="width:${(m.n / m.goal) * 100}%"></i></span></div>`).join('')}</div>
+    ${questsLeft() ? `<p class="note"><b>Quêtes :</b> ${plural(questsLeft(), 'quête')} en cours aujourd'hui, cette semaine et ce mois-ci. <a data-go="quests">Voir les quêtes</a></p>` : ''}
     ${S.aniwatch ? '' : '<p class="sub">Astuce : avec AniWatch installé sur ce PC, chaque animé que tu y finis te donne un booster de son album.</p>'}
     ${S.anidle.done ? '' : `<p class="note"><b>Anidle du jour :</b> devine le personnage mystère à partir d'indices et gagne jusqu'à ${num(S.anidle.best)} éclats. <a data-go="anidle">Jouer</a></p>`}
     <p class="sub">Carte ${esc(tierName(5))} garantie dans ${left > 1 ? `${left} boosters au plus` : 'le prochain booster'} (boosters d'album non compris). Pour viser une série précise, ouvre son <a data-go="albums">album</a>.</p>`;
   tick();
+}
+/* ------------------------------------- Quêtes ------------------------------------- */
+const questsLeft = () => S.daily.filter(q => !q.done).length + S.missions.filter(m => !m.done).length + (S.month && !S.month.quest.done ? 1 : 0);
+const questRow = (q, reward) => `<div class="mission ${q.done ? 'full' : ''}"><b>${esc(q.name)}</b><small>${q.done ? `Réussie ✓ · ${reward}` : `${num(q.n)} / ${num(q.goal)} · ${reward}`}</small><span class="bar"><i style="width:${(q.n / q.goal) * 100}%"></i></span></div>`;
+function untilText(ms) {
+  const m = Math.max(1, Math.round(ms / 60000)), d = Math.floor(m / 1440), h = Math.floor((m % 1440) / 60);
+  return d ? `${plural(d, 'jour')}${h ? ` et ${h} h` : ''}` : h ? `${h} h ${String(m % 60).padStart(2, '0')}` : `${m} min`;
+}
+function viewQuests() {
+  const now = new Date(), mid = new Date(now); mid.setHours(24, 0, 0, 0);
+  const mon = new Date(mid); mon.setDate(mon.getDate() + ((8 - mon.getDay()) % 7));
+  const eom = new Date(now.getFullYear(), now.getMonth() + 1, 1);
+  $('#view').innerHTML = `<h1>Quêtes</h1><p class="sub">Elles avancent toutes seules en jouant : boosters, Anidle, nouvelles cartes et doublons recyclés.</p>
+    <h2>Quêtes du jour</h2><p class="sub">Des éclats pour chacune. Nouvelles quêtes dans ${untilText(mid - now)}.</p>
+    <div class="missions">${S.daily.map(q => questRow(q, `+${num(q.gain)} éclats`)).join('')}</div>
+    <h2>Quêtes de la semaine</h2><p class="sub">Un booster bonus pour chacune. Nouvelles quêtes lundi, dans ${untilText(mon - now)}.</p>
+    <div class="missions">${S.missions.map(m => questRow(m, 'booster bonus')).join('')}</div>
+    ${S.month ? `${monthHtml(S.month)}<p class="sub">Fin de la quête du mois dans ${untilText(eom - now)}.</p>` : ''}
+    ${S.bonus ? `<p class="note"><b>${plural(S.bonus, 'booster bonus')} à ouvrir.</b> <a data-go="packs">Aller aux boosters</a></p>` : ''}`;
 }
 function monthHtml(m) {
   const c = owned.get(m.card.id), R = S.rules;
@@ -165,19 +182,16 @@ const albumRow = a => { const n = a.have; return `<button class="album ${n === a
 function drawAlbums() {
   const rows = S.albums.filter(a => a.size && a.title.toLowerCase().includes(V.aq.trim().toLowerCase()))
     .sort((a, b) => b.have / b.size - a.have / a.size || a.title.localeCompare(b.title, 'fr'));
-  const themes = S.themes.filter(a => a.title.toLowerCase().includes(V.aq.trim().toLowerCase()));
-  $('#list').innerHTML = (themes.length ? `<h2>Albums thématiques</h2><div class="albums themes">${themes.map(albumRow).join('')}</div>${rows.length ? '<h2>Albums par série</h2>' : ''}` : '')
-    + (rows.length ? `<div class="albums">${rows.slice(0, V.max).map(albumRow).join('')}</div>${rows.length > V.max ? `<p class="more"><button class="btn" data-more>Afficher plus d'albums (${num(rows.length - V.max)})</button></p>` : ''}` : themes.length ? '' : '<div class="empty">Aucun de tes albums ne correspond. Clique sur « Chercher dans tous les animés » pour l\'ajouter.</div>');
+  $('#list').innerHTML = (rows.length ? `<div class="albums">${rows.slice(0, V.max).map(albumRow).join('')}</div>${rows.length > V.max ? `<p class="more"><button class="btn" data-more>Afficher plus d'albums (${num(rows.length - V.max)})</button></p>` : ''}` : '<div class="empty">Aucun de tes albums ne correspond. Clique sur « Chercher dans tous les animés » pour l\'ajouter.</div>');
 }
 async function viewAlbum() {
-  const a = S.albums.find(x => x.id === V.album) || S.themes.find(x => x.id === V.album);
+  const a = S.albums.find(x => x.id === V.album);
   if (!a) return go('albums');
-  if (!a.genres) a.genres = []; // album thématique : plusieurs séries
   const r = await run(api.album(a.id));
   if (!r || V.view !== 'albums' || V.album !== a.id) return;
   const list = r.sort(byRarity);
   const n = list.filter(c => owned.has(c.id)).length;
-  $('#view').innerHTML = `<button class="btn" data-go="albums">← Tous les albums</button><div class="album-head">${a.price ? boosterHtml('album', a.title, a.cover) : ''}<div><h1>${esc(a.title)}</h1><p class="sub">${n} / ${a.size} · ${a.desc ? esc(a.desc) : a.genres.map(genre).map(esc).join(', ')}</p>${a.done ? '<p class="c4"><b>Défi réussi : badge gagné pour ta vitrine</b></p>' : a.reward ? `<p>Défi : complète l'album pour gagner <b>${num(a.reward)} éclats</b> et un badge dans ta vitrine.</p>` : ''}
+  $('#view').innerHTML = `<button class="btn" data-go="albums">← Tous les albums</button><div class="album-head">${a.price ? boosterHtml('album', a.title, a.cover) : ''}<div><h1>${esc(a.title)}</h1><p class="sub">${n} / ${a.size} · ${a.genres.map(genre).map(esc).join(', ')}</p>${a.done ? '<p class="c4"><b>Défi réussi : badge gagné pour ta vitrine</b></p>' : a.reward ? `<p>Défi : complète l'album pour gagner <b>${num(a.reward)} éclats</b> et un badge dans ta vitrine.</p>` : ''}
     ${a.price ? `<div class="tools"><button class="btn main" data-open="album" data-album="${a.id}" ${S.save.shards < a.price ? 'disabled' : ''}>Ouvrir un booster de cet album (${num(a.price)} éclats)</button>${a.removable ? `<button class="btn" data-remove="${a.id}">Retirer cet album</button>` : ''}</div>` : a.removable ? `<div class="tools"><button class="btn" data-remove="${a.id}">Retirer cet album</button></div>` : ''}</div></div>
     <div class="grid">${list.map(c => { const o = owned.get(c.id); return cardHtml({ ...c, holo: o && o.holo }, { count: o ? o.n : 0, locked: !o, attr: o ? `data-card="${c.id}"` : 'disabled' }); }).join('')}</div>`;
 }
@@ -366,8 +380,7 @@ function viewRules() {
     <h2>Les boosters</h2><p>Un booster gratuit revient ${R.rechargeMs === 3600000 ? 'toutes les heures' : `toutes les ${R.rechargeMs / 3600000} heures`}, jusqu'à ${R.maxCharges} en réserve. À chaque nouvelle version d'AniDeck, un booster Mise à jour est offert : ${R.updateSize} cartes au lieu de ${R.packSize}, dont une ${esc(tierName(R.updateMinTier))} ou mieux garantie (${R.updateMax} gardés au plus). Le booster du jour change de thème chaque jour, le même pour tout le monde : un studio, un genre, une saison ou une décennie.</p>
     <h2>L'Anidle</h2><p>Chaque jour, un personnage mystère, le même pour tout le monde, choisi parmi les cartes ${esc(tierName(3))} à ${esc(tierName(5))}. Tu as ${S.anidle.tries} essais et un nouvel indice après chaque mauvaise réponse : rareté et rôle, genres, studio et année, initiales, animé, puis l'image floutée. Plus tu trouves tôt, plus tu gagnes d'éclats. Trouver plusieurs jours d'affilée ajoute un bonus de série : +10 éclats par jour, 60 au plus. Une journée manquée ou perdue remet la série à zéro.</p>
     <h2>La carte du mois</h2><p>Chaque mois, une carte ${esc(tierName(4))} ou ${esc(tierName(5))}, la même pour tout le monde. Elle peut tomber dans n'importe quel booster sauf ceux d'un album (${num(R.monthOdds)} % de chance par booster), et pendant son mois ses doublons valent ${R.monthRecycle} fois plus d'éclats. La quête du mois (${S.month ? S.month.quest.steps.map(q => esc(q.name.toLowerCase())).join(' et ') : ''}) la garantit et donne en plus son édition spéciale, qui ne s'échange pas : un cadre doré daté du mois, à montrer dans ta vitrine.</p>
-    <h2>Les missions de la semaine</h2><p>Chaque lundi, de nouvelles missions : ${S.missions.map(m => esc(m.name.toLowerCase())).join(', ')}. Chacune réussie donne un booster bonus (une carte ${esc(tierName(R.dailyMinTier))} ou mieux garantie).</p>
-    <h2>Les albums thématiques</h2><p>Des albums qui traversent les séries : les méchants, les sœurs, les pilotes de mecha, les magical girls… Leurs cartes viennent des boosters habituels. Les compléter rapporte des éclats et un badge, comme un album de série.</p>
+    <h2>Les quêtes</h2><p>Dans l'onglet <a data-go="quests">Quêtes</a>. Chaque jour : ${S.daily.map(q => `${esc(q.name.toLowerCase())} (+${num(q.gain)} éclats)`).join(', ')}. Chaque lundi : ${S.missions.map(m => esc(m.name.toLowerCase())).join(', ')}, chacune donne un booster bonus (une carte ${esc(tierName(R.dailyMinTier))} ou mieux garantie). Et chaque mois, la quête de la carte du mois.</p>
     <h2>AniWatch</h2><p>Si AniWatch est installé sur le même PC, chaque animé que tu y finis te donne un booster de son album, une seule fois. Les animés déjà finis avant ne comptent pas.</p>
     <h2>Les éclats</h2><p>Ils se gagnent seulement en jouant : en recyclant des doublons, en complétant des albums et avec l'Anidle. Il n'y a rien à acheter avec de l'argent.</p>
     <h2>Les personnages</h2><p>Le jeu contient une sélection de plus de 1 000 animés. Pour tous les autres, cherche l'animé dans <a data-go="albums">Albums</a> et ajoute-le. Ses personnages rejoignent alors tes boosters.</p>
@@ -485,7 +498,7 @@ document.addEventListener('click', async ev => {
     toast('Album retiré');
     return go('albums');
   }
-  if (d.albumOpen) return go('albums', { album: /^t-/.test(d.albumOpen) ? d.albumOpen : +d.albumOpen });
+  if (d.albumOpen) return go('albums', { album: +d.albumOpen });
   if (d.recycle !== undefined) {
     const r = await run(api.recycle(d.recycle ? [+d.recycle] : null));
     if (!r) return;

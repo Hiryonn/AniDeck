@@ -15,7 +15,6 @@ const succes = require('./src/succes');
 const translate = require('./src/translate');
 const frtitles = require('./src/frtitles');
 const anidle = require('./src/anidle');
-const collections = require('./src/collections');
 const aniwatch = require('./src/aniwatch');
 
 let win = null, ednid = null, DATA_DIR = '';
@@ -57,8 +56,9 @@ function stampTiers() { for (const c of Object.values(save.cards)) c.tier = tier
 function commit() {
   save.updatedAt = Date.now();
   stampTiers();
-  const done = [...G.completeAlbums(save, albumCounts()), ...G.completeAlbums(save, themeCounts())];
+  const done = G.completeAlbums(save, albumCounts());
   const missions = G.completeMissions(save);
+  const dailyDone = G.completeDaily(save);
   const mc = monthCard();
   if (mc && G.completeQuest(save, withAlbum(mc))) send('succes', [`Quête du mois réussie : ${mc.name}, édition spéciale, rejoint ta collection`]);
   G.refreshShowcase(save, tierOf); // une carte échangée quitte la vitrine
@@ -67,7 +67,8 @@ function commit() {
   succes.mirror(succes.launcherDir(), save.unlocked);
   if (fresh.length) send('succes', fresh.map(a => `Succès débloqué : ${a.name}`));
   if (done.length) send('succes', done.map(a => `Album complété : ${a.title} (+${a.gain} éclats)`));
-  if (missions.length) send('succes', missions.map(m => `Mission de la semaine réussie : ${m.name} (+1 booster bonus)`));
+  if (missions.length) send('succes', missions.map(m => `Quête de la semaine réussie : ${m.name} (+1 booster bonus)`));
+  if (dailyDone.length) send('succes', dailyDone.map(q => `Quête du jour réussie : ${q.name} (+${q.gain} éclats)`));
   if (save.userId) { clearTimeout(pushTimer); pushTimer = setTimeout(pushNow, 10000); }
 }
 async function pushNow() {
@@ -79,10 +80,6 @@ async function pushNow() {
   onlineState = r.ok ? 'ok' : r.reason;
 }
 const ownedIn = id => albumChars(id).filter(c => save.cards[c.id]).length;
-// Albums thématiques : refaits avec la liste des personnages
-let themes_ = [];
-const themeChars = id => { const t = themes_.find(x => x.id === id); return t ? t.ids.map(i => byId.get(i)).filter(Boolean) : []; };
-const themeCounts = () => themes_.map(t => ({ id: t.id, ids: [t.id], title: t.title, cover: t.cover, owned: t.ids.filter(id => save.cards[id]).length, total: t.ids.length }));
 const albumCounts = () => pool.albums.map(a => ({ id: a.id, ids: a.ids, title: titleOf(a), cover: a.cover, owned: ownedIn(a.id), total: albumChars(a.id).length }));
 
 /* --------------------------------- Personnages --------------------------------- */
@@ -91,7 +88,6 @@ function setPool(p) {
   byId = new Map(p.chars.map(c => [c.id, c]));
   byAlbum = new Map();
   for (const c of p.chars) { if (!byAlbum.has(c.album)) byAlbum.set(c.album, []); byAlbum.get(c.album).push(c); }
-  themes_ = collections.list(p.chars, new Map(p.albums.map(a => [a.id, a])));
 }
 const titleOf = a => a.name || a.fr || (texts['w2' + a.id] || {}).fr || a.title.english || a.title.romaji;
 function rebuild() {
@@ -450,9 +446,9 @@ function state() {
     month: (() => { const mc = monthCard(); return mc && { card: withAlbum(mc), key: G.monthKey(), quest: G.quest(save), have: !!save.cards[mc.id], alt: !!(save.cards[mc.id] && save.cards[mc.id].alt) }; })(),
     bonus: save.bonusPacks || 0,
     missions: G.missions(save),
+    daily: G.daily(save),
     watch: (save.watchPacks || []).map(w => { const a = albumWith(w.media); return a && { media: w.media, title: titleOf(a), cover: a.cover }; }).filter(Boolean),
     aniwatch: !!aniwatch.dataDir(app.getPath('appData')),
-    themes: themeCounts().map(t => ({ ...t, desc: themes_.find(x => x.id === t.id).desc, size: t.total, have: t.owned, reward: G.albumReward(t.total), done: !!save.completed[t.id] })),
     anidle: { done: !!(save.anidle && save.anidle.day === G.dayKey() && anidle.over(save.anidle)), best: anidle.REWARDS[0], tries: anidle.MAX_TRIES, streak: anidle.streak(save, G.dayKey()) },
   };
 }
@@ -512,7 +508,7 @@ function registerIpc() {
   handle('anidle', anidleState);
   handle('anidle:guess', anidleGuess);
   handle('anidle:suggest', anidleSuggest);
-  handle('album', id => (collections.isTheme(id) ? themeChars(id) : albumChars(+id)).map(({ series, ...c }) => c));
+  handle('album', id => albumChars(+id).map(({ series, ...c }) => c));
   handle('animes:search', searchAnimes);
   handle('animes:add', addAnime);
   handle('animes:remove', removeAlbum);

@@ -27,4 +27,10 @@ module.exports = [
   { ids: [21613, 135865] }, // Saga of Tanya the Evil
   { ids: [114535, 162669] }, // To Your Eternity
   { ids: [527, 19291, 20159, 21356, 21651, 97634, 97635, 112153, 113932, 138699, 145813, 158871] }, // Pokémon
+  // Une franchise = un album, même quand AniList ne relie pas ses séries entre elles
+  { name: 'Yu-Gi-Oh!', ids: [550, 481, 482, 3972, 10015, 15489, 20552, 98231, 114072, 142842] }, // toutes les séries ; films et spéciaux se relient seuls
+  { name: 'Beyblade', ids: [288, 5962, 21236, 102934, 165159] }, // série d'origine, Metal, Burst, BeyWarriors, X
+  { ids: [967, 198720] }, // Ken le Survivant
+  { name: 'Inazuma Eleven', ids: [5231, 10507, 13261, 18097, 21879, 104077, 180806] },
+  { name: "Nadia, le secret de l'eau bleue", ids: [1251, 1252, 104067, 3381] },
 ];
