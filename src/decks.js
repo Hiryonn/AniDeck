@@ -21,6 +21,8 @@ const DECKS = {
     credit: 'Images et fiches : AniList (API publique, usage non commercial). AniDeck n\'est lié ni à AniList, ni aux auteurs des œuvres.',
   },
   jeux: {
+    // Verrouillé en attendant les personnages et images choisis par Xarrin : la collection de chacun est gardée
+    locked: true,
     id: 'jeux', name: 'GameDeck', brand: ['Game', 'Deck'], dle: 'Gamedle',
     work: 'jeu', works: 'jeux', ofWork: 'du jeu', aWork: 'un jeu',
     // fichiers sur le PC préfixés : rien ne se mélange avec la collection AniDeck
@@ -37,6 +39,7 @@ const DECKS = {
 const IDS = Object.keys(DECKS);
 const get = id => DECKS[id] || DECKS.anime;
 /** Ce que l'interface a besoin de savoir */
-const view = d => ({ id: d.id, name: d.name, brand: d.brand, dle: d.dle, work: d.work, works: d.works, ofWork: d.ofWork, aWork: d.aWork, search: d.search, credit: d.credit });
+const view = d => ({ id: d.id, locked: !!d.locked, name: d.name, brand: d.brand, dle: d.dle, work: d.work, works: d.works, ofWork: d.ofWork, aWork: d.aWork, search: d.search, credit: d.credit });
 
-module.exports = { DECKS, IDS, get, view };
+const isOpen = id => !!DECKS[id] && !DECKS[id].locked;
+module.exports = { DECKS, IDS, get, view, isOpen };

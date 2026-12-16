@@ -38,6 +38,7 @@ function showDeck() {
   $('#navDle').textContent = d.dle;
   $('#deckSwitch').innerHTML = `<small>Passer à</small> <span>${brand(o)}</span>`;
   $('#deckSwitch').className = `deck-switch to-${o.id}`;
+  $('#deckSwitch').style.display = o.locked ? 'none' : ''; // GameDeck verrouillé : pas de bouton
   if (window.ednid) window.ednid.presence({ details: d.id === 'jeux' ? 'GameDeck : collectionne des personnages de jeux vidéo' : 'Collectionne des personnages' }).catch(() => {});
 }
 // Au lancement : le choix entre les deux collections
@@ -618,7 +619,7 @@ document.addEventListener('keydown', ev => {
   });
   api.onSucces(names => { wins.push(...names); showWins(); });
   render();
-  showChooser();
+  if (S.decks.filter(d => !d.locked).length > 1) showChooser(); // un seul jeu ouvert : pas de choix
   if (window.EdnidUI) {
     let user = null;
     EdnidUI.init({ accentVars: [], accountEl: $('#ednidAccount'), onAccount: acc => { const id = (acc && acc.user && acc.user.id) || null; if (id !== user) { user = id; api.accountChanged(); } } });

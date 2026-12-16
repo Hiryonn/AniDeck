@@ -544,6 +544,7 @@ function loadDeck(id) {
 let switching = null;
 async function switchDeck(id) {
   if (!decks.DECKS[id]) throw new Error('Jeu de cartes inconnu.');
+  if (!decks.isOpen(id)) throw new Error(`${decks.DECKS[id].name} arrive bientôt.`);
   writeJson('choix.json', { deck: id }); // rouvert au prochain lancement
   if (id === D.id) return state();
   while (switching) await switching;
@@ -622,7 +623,8 @@ app.whenReady().then(() => {
   DATA_DIR = path.join(app.getPath('userData'), 'data');
   fs.mkdirSync(DATA_DIR, { recursive: true });
   texts = readJson('textes.json', {});
-  loadDeck(readJson('choix.json', {}).deck || 'anime');
+  const choix = readJson('choix.json', {}).deck;
+  loadDeck(decks.isOpen(choix) ? choix : 'anime');
   registerIpc();
   ednid = ednidLink.bindElectron({ ipcMain, getWindow: () => win, nativeImage });
   createWindow();
