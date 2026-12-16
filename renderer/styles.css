@@ -152,7 +152,8 @@ dl { display: grid; grid-template-columns: 130px 1fr; gap: 6px 12px; } dt { colo
 .a-clues li.c3 { border-color: var(--t3); } .a-clues li.c4 { border-color: var(--t4); } .a-clues li.c5 { border-color: var(--t5); }
 .a-locked { border-style: dashed !important; opacity: .55; } .a-locked b { color: var(--muted); font-size: 14px !important; font-weight: 400; }
 .a-img { display: block; position: relative; width: 120px; aspect-ratio: 5/7; overflow: hidden; border-radius: 6px; margin-top: 4px; }
-.a-img i { position: absolute; inset: -16px; background: center/cover; filter: blur(9px) saturate(.6); }
+.a-img i { position: absolute; inset: -16px; background: center/cover; filter: blur(14px) saturate(.6); }
+.a-img.light i { inset: -6px; filter: blur(4px); } .a-holes b { white-space: pre-wrap; font-family: Consolas, monospace; letter-spacing: .05em; } .a-clues .a-genres { font-size: 13px; font-weight: 400; color: var(--muted); }
 .a-tries { display: flex; flex-wrap: wrap; gap: 8px; margin: 4px 0 16px; } .a-try { padding: 5px 10px; border-radius: 14px; background: var(--panel2); color: var(--muted); } .a-try.ok { color: var(--on-blue); background: var(--ok); }
 .a-guess { align-items: flex-start; } .a-field { position: relative; display: flex; }
 .a-sugg { position: absolute; top: 100%; left: 0; right: 0; z-index: 5; background: var(--panel); border-radius: 6px; box-shadow: 0 8px 20px rgba(0, 0, 0, .4); overflow: hidden; }
