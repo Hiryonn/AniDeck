@@ -10,4 +10,4 @@
 
 ## Réserve AniWatch
 
-- La réserve prend maintenant aussi les animés **terminés dans AniRate**, et plus seulement ceux finis dans AniWatch : un booster par album, toujours 5 par jour.
+- La réserve prend maintenant aussi les animés **terminés dans AniRate**, et plus seulement ceux finis dans AniWatch : un booster par album, toujours 5 par jour. La réserve repart de zéro : les boosters AniWatch déjà ouverts sont redonnés.

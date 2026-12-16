@@ -51,11 +51,10 @@ function scan(appData) {
  *  les animés déjà finis), tous les animés finis comptent ; ils sont marqués past. */
 function fresh(save, list) {
   if (save.watchV !== V || !Array.isArray(save.watchDone)) {
-    // en venant de la 2 : les animés déjà récompensés le restent, les animés AniRate rejoignent la réserve
-    const kept = save.watchV === 2 && Array.isArray(save.watchDone) ? save.watchDone : [];
+    // nouvelle version du lien : tous les animés finis repartent dans la réserve, même ceux déjà récompensés
     save.watchV = V;
-    save.watchDone = kept;
-    return list.filter(a => !kept.includes(a.media)).map(a => ({ ...a, past: true }));
+    save.watchDone = [];
+    return list.map(a => ({ ...a, past: true }));
   }
   return list.filter(a => !save.watchDone.includes(a.media));
 }
