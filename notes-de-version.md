@@ -7,3 +7,7 @@
 
   Laisse ce fichier vide (seulement ce commentaire) pour écrire les nouveautés en une ligne.
 -->
+
+## Réserve AniWatch
+
+- La réserve prend maintenant aussi les animés **terminés dans AniRate**, et plus seulement ceux finis dans AniWatch : un booster par album, toujours 5 par jour.

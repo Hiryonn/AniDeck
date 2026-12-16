@@ -470,7 +470,7 @@ function state() {
     dailyQuests: G.daily(save, now, D.daily),
     watch: !anime ? [] : (save.watchPacks || []).map(w => { const a = albumWith(w.media); return a && { media: w.media, title: titleOf(a), cover: a.cover, past: !!w.past }; }).filter(Boolean),
     watchLeft: aniwatch.pastLeft(save, G.dayKey()), watchPerDay: aniwatch.PAST_PER_DAY,
-    aniwatch: anime && !!aniwatch.dataDir(app.getPath('appData')),
+    aniwatch: anime && aniwatch.linked(app.getPath('appData')),
     anidle: { done: !!(save.anidle && save.anidle.day === G.dayKey() && anidle.over(save.anidle)), best: anidle.REWARDS[0], tries: anidle.MAX_TRIES, streak: anidle.streak(save, G.dayKey()) },
   };
 }

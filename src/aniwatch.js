@@ -1,11 +1,11 @@
-// Lien avec AniWatch : un animé fini dans AniWatch sur ce PC donne un booster de son album, une seule fois.
-// AniDeck lit seulement les fichiers d'AniWatch (bibliothèque et progression), sans jamais les modifier.
+// Lien avec AniWatch et AniRate : un animé fini dans AniWatch, ou noté « Terminé » dans AniRate, sur ce PC
+// donne un booster de son album, une seule fois. AniDeck lit seulement leurs fichiers, sans jamais les modifier.
 'use strict';
 const fs = require('fs');
 const path = require('path');
 
 const PAST_PER_DAY = 5; // boosters de la réserve (animés finis avant) ouverts par jour
-const V = 2; // 2 : les animés finis avant la 1.2.0 comptent aussi
+const V = 3; // 2 : les animés finis avant la 1.2.0 comptent aussi ; 3 : la liste AniRate aussi
 
 // Même règle qu'AniWatch : son ancien nom « Ednid Anime » passe avant
 function dataDir(appData) {
@@ -28,19 +28,34 @@ function finished(library, progress) {
   }
   return out;
 }
+/** Liste AniRate (data/list.json) : les animés terminés ou revus. Identifiants AniList, comme AniDeck. */
+const anirateFile = appData => { const f = path.join(appData, 'AniRate', 'data', 'list.json'); return fs.existsSync(f) ? f : null; };
+function rated(list) {
+  const e = list && list.entries;
+  return (Array.isArray(e) ? e : Object.values(e || {}))
+    .filter(x => x && Number.isInteger(x.id) && x.id > 0 && (x.status === 'COMPLETED' || x.status === 'REPEATING'))
+    .map(x => ({ media: x.id, ids: [x.id], title: String((x.media && (x.media.french || x.media.romaji || x.media.title)) || '') }));
+}
+/** Lien possible : AniWatch ou AniRate installé sur ce PC */
+const linked = appData => !!(dataDir(appData) || anirateFile(appData));
 function scan(appData) {
-  const d = dataDir(appData);
-  if (!d) return null;
-  return finished(read(path.join(d, 'library.json')), read(path.join(d, 'progress.json')) || {});
+  const d = dataDir(appData), f = anirateFile(appData);
+  if (!d && !f) return null;
+  const out = d ? finished(read(path.join(d, 'library.json')), read(path.join(d, 'progress.json')) || {}) : [];
+  const seen = new Set(out.flatMap(a => a.ids));
+  for (const a of f ? rated(read(f)) : []) if (!seen.has(a.media)) { seen.add(a.media); out.push(a); }
+  return out;
 }
 
 /** Animés finis pas encore récompensés. Au premier passage (ou en venant de la 1.2/1.3, qui ne comptait pas
  *  les animés déjà finis), tous les animés finis comptent ; ils sont marqués past. */
 function fresh(save, list) {
   if (save.watchV !== V || !Array.isArray(save.watchDone)) {
+    // en venant de la 2 : les animés déjà récompensés le restent, les animés AniRate rejoignent la réserve
+    const kept = save.watchV === 2 && Array.isArray(save.watchDone) ? save.watchDone : [];
     save.watchV = V;
-    save.watchDone = [];
-    return list.map(a => ({ ...a, past: true }));
+    save.watchDone = kept;
+    return list.filter(a => !kept.includes(a.media)).map(a => ({ ...a, past: true }));
   }
   return list.filter(a => !save.watchDone.includes(a.media));
 }
@@ -59,4 +74,4 @@ function usePast(save, day) {
   save.watchDay = { key: day, n: PAST_PER_DAY - pastLeft(save, day) + 1 };
 }
 
-module.exports = { V, PAST_PER_DAY, pastLeft, usePast, dataDir, finished, scan, fresh, reward };
+module.exports = { V, PAST_PER_DAY, pastLeft, usePast, dataDir, linked, finished, rated, scan, fresh, reward };
