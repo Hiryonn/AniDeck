@@ -7,8 +7,3 @@
 
   Laisse ce fichier vide (seulement ce commentaire) pour écrire les nouveautés en une ligne.
 -->
-
-## Correctifs
-
-- La **carte du mois** de décembre redevient **Guel Jeturk**, et elle ne changera plus à chaque mise à jour.
-- **GameDeck** est mis en pause le temps de choisir ses personnages et leurs images. Ta collection GameDeck est gardée et tu la retrouveras à sa réouverture.
