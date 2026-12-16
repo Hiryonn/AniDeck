@@ -267,6 +267,22 @@ function grantUpdate(save, version) {
   return true;
 }
 // Choix du jour dans une liste : le même pour tout le monde
+/** Choix stable : le gagnant ne change pas quand d'autres éléments entrent ou sortent de la liste
+ *  (seulement s'il en sort lui-même ou qu'un nouveau le dépasse). Sert à la carte du mois. */
+function pickStable(key, list) {
+  let best = null, top = -1;
+  for (const x of list) {
+    let h = 2166136261;
+    for (const ch of key + ':' + x) h = Math.imul(h ^ ch.charCodeAt(0), 16777619) >>> 0;
+    h = Math.imul(h ^ (h >>> 15), 2246822507) >>> 0;
+    h = (h ^ (h >>> 13)) >>> 0;
+    if (h > top || (h === top && String(x) < String(best))) { top = h; best = x; }
+  }
+  return best;
+}
+// Cartes du mois fixées à la main (identifiant AniList), quand le choix a déjà été vu par les joueurs
+const MONTH_CARDS = { '2026-12': 279506 }; // Guel Jeturk, choisie par la 1.3.0
+
 function pickOfDay(day, list) {
   if (!list.length) return null;
   let h = 2166136261;
@@ -530,4 +546,4 @@ function groupAlbums(medias, groups = GROUPS) {
   return new Map(medias.map(m => [m.id, find(m.id)]));
 }
 
-module.exports = { GAME_DAILY, GAME_MISSIONS, GAME_QUEST, TIERS, RULES, value, dayKey, HEROES, LEADS, castTiers, draw, expectedValue, albumPrice, charges, newer, grantUpdate, MISSIONS, DAILY, today, completeDaily, daily, QUEST, monthKey, month, quest, completeQuest, weekKey, week, track, completeMissions, missions, pickOfDay, albumReward, completeAlbums, has, oneCard, spare, SEASON, current, newSeason, emptySave, isEmpty, cardInfo, cleanCards, addCard, takeCard, recycle, SHOWCASE, cleanShowcase, setShowcase, refreshShowcase, isStale, settle, groupAlbums, CORE };
+module.exports = { GAME_DAILY, GAME_MISSIONS, GAME_QUEST, TIERS, RULES, value, dayKey, HEROES, LEADS, castTiers, draw, expectedValue, albumPrice, charges, newer, grantUpdate, MISSIONS, DAILY, today, completeDaily, daily, QUEST, monthKey, month, quest, completeQuest, weekKey, week, track, completeMissions, missions, pickOfDay, pickStable, MONTH_CARDS, albumReward, completeAlbums, has, oneCard, spare, SEASON, current, newSeason, emptySave, isEmpty, cardInfo, cleanCards, addCard, takeCard, recycle, SHOWCASE, cleanShowcase, setShowcase, refreshShowcase, isStale, settle, groupAlbums, CORE };

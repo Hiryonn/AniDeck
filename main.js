@@ -269,7 +269,8 @@ function monthCard() {
   if (key !== monthKey_) {
     basePool = basePool || pools.assemble(pools.BASE);
     const list = basePool.chars.filter(c => c.tier >= 4 && c.image);
-    const id = G.pickOfDay((D.id === 'anime' ? '' : D.id) + 'carte-du-mois' + key, list.map(c => String(c.id)));
+    const pin = D.id === 'anime' && list.find(x => x.id === G.MONTH_CARDS[key]);
+    const id = pin ? String(pin.id) : G.pickStable(D.id + '-carte-du-mois-' + key, list.map(c => String(c.id)));
     const c = list.find(x => String(x.id) === id);
     monthKey_ = key;
     monthCard_ = c || null;
