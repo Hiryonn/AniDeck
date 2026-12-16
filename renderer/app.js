@@ -401,8 +401,9 @@ async function viewAnidle() {
   drawAnidle(r.data);
 }
 function clueHtml(c, i) {
-  const body = c.k === 'image' ? `<span class="a-img"><i style="${bg(c.image)}"></i></span>` : c.k === 'genres' ? esc(c.genres.map(genre).join(', ') || 'Inconnus') : esc(c.text);
-  return `<li class="${c.k === 'tier' ? `c${c.tier}` : ''}"><small>Indice ${i + 1} · ${esc(c.label)}</small><b>${body}</b></li>`;
+  const body = c.k === 'image' ? `<span class="a-img ${c.blur === 'light' ? 'light' : ''}"><i style="${bg(c.image)}"></i></span>`
+    : c.genres ? `${esc(c.text)}<br><small class="a-genres">${esc(c.genres.map(genre).join(', ') || 'Genres inconnus')}</small>` : esc(c.text);
+  return `<li class="${c.k === 'tier' ? `c${c.tier}` : ''} ${c.k === 'holes' ? 'a-holes' : ''}"><small>Indice ${i + 1} · ${esc(c.label)}</small><b>${body}</b></li>`;
 }
 function drawAnidle(a) {
   anidleData = a;
@@ -424,7 +425,13 @@ function drawAnidle(a) {
     if (tok !== suggestToken || !$('#as')) return;
     $('#as').innerHTML = (r.ok ? r.data : []).map(n => `<button data-pick-name="${esc(n)}">${esc(n)}</button>`).join('');
   };
-  inp.onkeydown = e => { if (e.key === 'Enter') { const first = $('#as button'); if (first && !anidleSure(inp.value)) inp.value = first.dataset.pickName; guessAnidle(inp.value); } };
+  // Entrée avec une liste ouverte : complète le nom ; la réponse part seulement sur un nom complet
+  inp.onkeydown = e => {
+    if (e.key !== 'Enter') return;
+    const first = $('#as button');
+    if (first && !anidleSure(inp.value)) { inp.value = first.dataset.pickName; $('#as').innerHTML = ''; return; }
+    guessAnidle(inp.value);
+  };
   inp.focus();
 }
 const anidleSure = v => [...document.querySelectorAll('#as button')].some(b => b.dataset.pickName.toLowerCase() === v.trim().toLowerCase());
@@ -450,7 +457,7 @@ function viewRules() {
     <h2>Les cartes brillantes</h2><p>Chaque carte tirée a ${num(R.holo)} % de chances d'être brillante, quelle que soit sa rareté. Une brillante n'est jamais recyclée, et elle peut s'échanger à part.</p>
     <h2>Les défis d'album</h2><p>Compléter un album d'au moins ${R.albumMin} personnages rapporte des éclats, une seule fois, et un badge dans ta vitrine. Plus l'album est grand, plus la récompense est grosse. Le badge reste même si tu échanges une carte ensuite.</p>
     <h2>Les boosters</h2><p>Un booster gratuit revient ${R.rechargeMs === 3600000 ? 'toutes les heures' : `toutes les ${R.rechargeMs / 3600000} heures`}, jusqu'à ${R.maxCharges} en réserve. À chaque nouvelle version d'AniDeck, un booster Mise à jour est offert dans ${esc(w.name)} : ${R.updateSize} cartes au lieu de ${R.packSize}, dont une ${esc(tierName(R.updateMinTier))} ou mieux garantie (${R.updateMax} gardés au plus). Le booster du jour change de thème chaque jour, le même pour tout le monde : ${anime ? 'un studio, un genre, une saison ou une décennie' : 'un studio, un genre, une plateforme ou une décennie'}.</p>
-    <h2>Le ${dle}</h2><p>Chaque jour, un personnage mystère, le même pour tout le monde, choisi parmi les cartes ${esc(tierName(3))} à ${esc(tierName(5))}. Tu as ${S.anidle.tries} essais et un nouvel indice après chaque mauvaise réponse : rareté et rôle, genres, studio et année, initiales, ${esc(w.work)}, puis l'image floutée. Plus tu trouves tôt, plus tu gagnes d'éclats. Trouver plusieurs jours d'affilée ajoute un bonus de série : +10 éclats par jour, 60 au plus. Une journée manquée ou perdue remet la série à zéro.</p>
+    <h2>Le ${dle}</h2><p>Chaque jour, un personnage mystère, le même pour tout le monde, choisi parmi les cartes ${esc(tierName(3))} à ${esc(tierName(5))}. Tu as ${S.anidle.tries} essais et un nouvel indice après chaque mauvaise réponse : rareté, rôle et genres, puis ${esc(w.work)}, l'image très floutée, les initiales, l'image peu floutée et enfin les lettres du nom. Plus tu trouves tôt, plus tu gagnes d'éclats. Trouver plusieurs jours d'affilée ajoute un bonus de série : +10 éclats par jour, 60 au plus. Une journée manquée ou perdue remet la série à zéro.</p>
     <h2>La carte du mois</h2><p>Chaque mois, une carte ${esc(tierName(4))} ou ${esc(tierName(5))}, la même pour tout le monde. Elle peut tomber dans n'importe quel booster sauf ceux d'un album (${num(R.monthOdds)} % de chance par booster), et pendant son mois ses doublons valent ${R.monthRecycle} fois plus d'éclats. La quête du mois (${S.month ? S.month.quest.steps.map(q => esc(q.name.toLowerCase())).join(' et ') : ''}) la garantit et donne en plus son édition spéciale, qui ne s'échange pas : un cadre doré daté du mois, à montrer dans ta vitrine.</p>
     <h2>Les quêtes</h2><p>Dans l'onglet <a data-go="quests">Quêtes</a>. Chaque jour : ${S.dailyQuests.map(q => `${esc(q.name.toLowerCase())} (+${num(q.gain)} éclats)`).join(', ')}. Chaque lundi : ${S.missions.map(m => esc(m.name.toLowerCase())).join(', ')}, chacune donne un booster bonus (une carte ${esc(tierName(R.dailyMinTier))} ou mieux garantie). Et chaque mois, la quête de la carte du mois.</p>
     ${anime ? `<h2>AniWatch</h2><p>Si AniWatch est installé sur le même PC, chaque animé que tu y finis te donne un booster de ${S.rules.watchSize} cartes de son album, une seule fois. Les animés que tu avais déjà finis vont dans ta réserve AniWatch (un booster par album déjà dans le jeu), à ouvrir ${S.watchPerDay} par jour.</p>` : ''}
@@ -543,7 +550,7 @@ document.addEventListener('click', async ev => {
   if (d.slot) return pickSlot(+d.slot);
   if (d.put) return putSlot(+d.at, +d.put);
   if (d.copy !== undefined) return copyImage(b);
-  if (d.pickName !== undefined) { $('#ag').value = d.pickName; $('#as').innerHTML = ''; return guessAnidle(d.pickName); }
+  if (d.pickName !== undefined) { $('#ag').value = d.pickName; $('#as').innerHTML = ''; return $('#ag').focus(); }
   if (d.guess !== undefined) return guessAnidle($('#ag').value);
   if (d.skip !== undefined) return guessAnidle('');
   if (d.expose) {

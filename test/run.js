@@ -164,7 +164,8 @@ test('Anidle : même personnage pour tous, Épique ou mieux, indices un par un, 
   assert.ok(new Set(Array.from({ length: 20 }, (_, i) => A.answerOf('2026-12-' + String(i + 1).padStart(2, '0'), pool).id)).size > 15);
   const all = A.clues(a, { id: 1, title: 'Cowboy Bebop', year: 1998, genres: ['Action'] }, t => G.TIERS[t - 1].name);
   assert.strictEqual(all.length, A.MAX_TRIES);
-  assert.strictEqual(all[2].text, 'Sunrise · 1998');
+  assert.strictEqual(all[1].text, 'Cowboy Bebop · Sunrise · 1998'); // l'animé dès le 2e indice
+  assert.strictEqual(A.clues({ ...a, name: 'Touko Sakurai' }, null, t => G.TIERS[t - 1].name)[5].text, 'T _ _ _ o   S _ _ _ _ _ i');
   // noms : accents, majuscules et ordre ignorés
   assert.ok(A.sameName('misaka MIKOTO', 'Mikoto Misaka') && A.sameName('Élise', 'elise') && !A.sameName('', '') && !A.sameName('Mikoto', 'Mikoto Misaka'));
   const s = G.emptySave(), day = '2026-12-15';

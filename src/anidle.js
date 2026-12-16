@@ -23,19 +23,24 @@ function answerOf(day, chars) {
   return id ? byId.get(id) : null;
 }
 
-/** Indices, du plus vague au plus précis. album : { id, title, year, genres } ; le dernier est l'image floutée */
+/** Indices, du plus vague au plus précis. album : { id, title, year, genres }.
+ *  L'animé arrive dès le 2e indice et l'image deux fois (très floutée, puis à peine) : le personnage se trouve
+ *  en général en 3 ou 4 essais. Le dernier indice donne les lettres du nom. */
 function clues(c, album, tierName, info = INFO, w = { ofWork: "de l'animé", work: 'animé' }) {
   const a = album || {};
   const studios = ((info[a.id] || {}).studios || []).slice(0, 2);
   const initials = norm(c.name).split(' ').map(w => w[0].toUpperCase() + '.').join(' ');
   const letters = norm(c.name).split(' ').map(w => w.length).join(' + ');
+  // « Touko Sakurai » -> « T _ _ _ o   S _ _ _ _ _ i » : première et dernière lettre de chaque mot
+  const holes = norm(c.name).split(' ').map(x => (x.length < 3 ? x.toUpperCase() : [x[0].toUpperCase(), ...Array(x.length - 2).fill('_'), x[x.length - 1]].join(' '))).join('   ');
+  const info2 = [studios[0], a.year].filter(Boolean).join(' · ');
   return [
-    { k: 'tier', label: 'Rareté', text: `${tierName(c.tier)}, personnage ${ROLE[c.role] || 'secondaire'}`, tier: c.tier },
-    { k: 'genres', label: `Genres ${w.ofWork}`, genres: a.genres || [] },
-    { k: 'studio', label: 'Studio et année', text: [studios.join(', '), a.year].filter(Boolean).join(' · ') || 'Inconnus' },
+    { k: 'tier', label: 'Rareté et genres', text: `${tierName(c.tier)}, personnage ${ROLE[c.role] || 'secondaire'}`, genres: a.genres || [], tier: c.tier },
+    { k: 'anime', label: w.work[0].toUpperCase() + w.work.slice(1), text: [a.title || '', info2].filter(Boolean).join(' · ') },
+    { k: 'image', label: 'Image très floutée', image: c.image, blur: 'strong' },
     { k: 'initials', label: 'Initiales', text: `${initials} (${letters} lettres)` },
-    { k: 'anime', label: w.work[0].toUpperCase() + w.work.slice(1), text: a.title || '' },
-    { k: 'image', label: 'Image floutée', image: c.image },
+    { k: 'image', label: 'Image peu floutée', image: c.image, blur: 'light' },
+    { k: 'holes', label: 'Lettres du nom', text: holes },
   ];
 }
 
