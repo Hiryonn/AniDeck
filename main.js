@@ -611,8 +611,10 @@ function createWindow() {
   win.webContents.on('will-navigate', (e, url) => { if (!url.startsWith('file:')) e.preventDefault(); });
 }
 
-const gotLock = app.requestSingleInstanceLock();
-if (!gotLock) app.quit();
+// Ouvert sans le launcher : il relance AniDeck avec le compte connecté, cette copie se ferme.
+const parLauncher = require('./src/lanceur').relancerParLeLauncher({ app, id: 'anideck' });
+const gotLock = !parLauncher && app.requestSingleInstanceLock();
+if (!gotLock) app.exit(0);
 app.on('second-instance', (_e, argv) => { if (!win) return; if (win.isMinimized()) win.restore(); win.focus(); if (ednid) ednid.handleArgv(argv); });
 
 app.whenReady().then(() => {
