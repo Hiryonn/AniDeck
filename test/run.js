@@ -11,6 +11,14 @@ const rng = () => { seed = (seed + 0x6D2B79F5) | 0; let t = Math.imul(seed ^ (se
 const chars = Array.from({ length: 1000 }, (_, i) => ({ id: i + 1, tier: i < 60 ? 5 : i < 150 ? 4 : i < 350 ? 3 : i < 650 ? 2 : 1, name: 'P' + (i + 1) }));
 const autoTiers = cast => G.castTiers(cast, {}); // sans les corrections faites à la main
 
+test("lancement sans le launcher : chemin d'Ednid Factory lu dans le registre", () => {
+  const { exeFromCommand, relancerParLeLauncher } = require('../src/lanceur');
+  assert.strictEqual(exeFromCommand('"C:\\Users\\X\\AppData\\Local\\Programs\\ednid-factory\\Ednid Factory.exe" "%1"'), 'C:\\Users\\X\\AppData\\Local\\Programs\\ednid-factory\\Ednid Factory.exe');
+  assert.strictEqual(exeFromCommand(''), null);
+  // jamais de relance hors Windows, en « npm start », ni quand le launcher l'a déjà lancé
+  assert.strictEqual(relancerParLeLauncher({ app: { isPackaged: false }, id: 'anideck' }), false);
+});
+
 test("raretés : importance dans la série", () => {
   const cast = [...Array(8).fill('MAIN'), ...Array(10).fill('SUPPORTING'), 'BACKGROUND'].map((role, i) => ({ id: 1e7 + i, role, place: i }));
   assert.deepStrictEqual([...autoTiers(cast).values()], [5, 4, 4, 4, 4, 4, 3, 3, 3, 3, 3, 2, 2, 2, 2, 2, 1, 1, 1]);
