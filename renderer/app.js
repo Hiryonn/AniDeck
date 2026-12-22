@@ -369,7 +369,7 @@ async function copyImage(b) {
   const ok = await run(api.copyShowcase({ x: q.x, y: q.y, width: q.width, height: q.height }));
   el.classList.remove('shot');
   b.disabled = false;
-  if (ok) toast('Image copiée : colle-la dans Midcord avec Ctrl+V');
+  if (ok) toast('Image copiée : colle-la dans Midcord avec ' + (/Mac/.test(navigator.userAgent) ? '⌘V' : 'Ctrl+V'));
 }
 
 /* ------------------------------------ Classement ------------------------------------ */
